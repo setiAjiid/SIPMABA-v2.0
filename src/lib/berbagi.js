@@ -1,11 +1,16 @@
 import { useSyncExternalStore } from "react";
 import { ambilNama } from "./api";
-import { buatKunciBersama, buatPasanganKunci, bungkusKunci } from "./kunciBerbagi";
+import {
+  buatKunciBersama,
+  buatPasanganKunci,
+  bungkusKunci,
+} from "./kunciBerbagi";
 import {
   pengguna as penggunaAwal,
   permintaanKeluar,
   permintaanMasuk,
 } from "../data/berbagi";
+import { panggil } from "./api";
 
 // Penyimpanan sementara fitur Berbagi Data. Endpoint berbagi belum ada di
 // server, jadi keadaan disimpan di memori dan kembali ke data contoh saat
@@ -46,18 +51,39 @@ export const permintaanUntuk = (keluar, namaPengguna) =>
 
 // Permintaan baru menggantikan permintaan lama kepada pemilik yang sama
 // (ditolak atau berakhir), sehingga satu pemilik hanya punya satu baris.
-export function ajukanPermintaan(pemilik, data, pesan = "") {
+export async function ajukanPermintaan(
+  pemilik,
+  data,
+  pesan = "",
+  durasiHari = 7,
+) {
+  const response = await panggil("/berbagi", {
+    method: "POST",
+    body: {
+      nama_pengguna_pemilik: pemilik,
+      cakupan: data,
+      berkas_ids: [],
+      pesan,
+      durasi_hari: durasiHari,
+    },
+  });
+
+  // Sesuaikan pemetaan ini dengan JSON response dari controller.
   const baru = {
-    id: `k-${Date.now()}`,
+    id: response.id,
     pemilik,
-    data,
-    pesan,
-    status: "menunggu",
-    waktu_diajukan: new Date().toISOString(),
+    data: response.cakupan ?? data,
+    pesan: response.pesan ?? pesan,
+    status: response.status,
+    waktu_diajukan: response.dibuat_pada ?? new Date().toISOString(),
+    berlaku_sampai: response.berlaku_sampai,
   };
-  ubah((k) => ({
-    keluar: [baru, ...k.keluar.filter((p) => p.pemilik !== pemilik)],
+
+  ubah((state) => ({
+    ...state,
+    keluar: [baru, ...state.keluar.filter((item) => item.pemilik !== pemilik)],
   }));
+
   return baru;
 }
 
@@ -81,7 +107,10 @@ export const cabutAkses = (id) =>
     paket_kunci: undefined,
   });
 
-export function setujuiPermintaan(id, { data, jumlah_berkas, hari, sidik_kunci }) {
+export function setujuiPermintaan(
+  id,
+  { data, jumlah_berkas, hari, sidik_kunci },
+) {
   const sekarang = Date.now();
   ubahMasuk(id, {
     status: "aktif",
@@ -89,7 +118,9 @@ export function setujuiPermintaan(id, { data, jumlah_berkas, hari, sidik_kunci }
     jumlah_berkas,
     sidik_kunci,
     waktu_disetujui: new Date(sekarang).toISOString(),
-    berlaku_sampai: new Date(sekarang + hari * 24 * 60 * 60 * 1000).toISOString(),
+    berlaku_sampai: new Date(
+      sekarang + hari * 24 * 60 * 60 * 1000,
+    ).toISOString(),
   });
 }
 
@@ -159,7 +190,8 @@ export function siapkanPaketContoh(id) {
   const { keluar, kunci } = keadaan;
   const p = keluar.find((x) => x.id === id);
   if (!p || p.status !== "disetujui" || !kunci) return Promise.resolve();
-  if (p.paket_contoh && p.sidik_penerima === kunci.sidik) return Promise.resolve();
+  if (p.paket_contoh && p.sidik_penerima === kunci.sidik)
+    return Promise.resolve();
 
   const tanda = `${id}:${kunci.sidik}`;
   if (!paketDisiapkan.has(tanda)) {

@@ -8,22 +8,40 @@ const hariLalu = (hari) => lalu(hari * 24);
 const hariLagi = (hari) => new Date(Date.now() + hari * HARI).toISOString();
 
 export const KATEGORI_DATA = [
-  { id: "biodata", label: "Biodata" },
-  { id: "berkas_daftar_ulang", label: "Berkas daftar ulang" },
-  { id: "dokumen", label: "Dokumen" },
-  { id: "video", label: "Video perkenalan" },
+  { id: "data-diri", label: "Data diri" },
+  { id: "pendidikan", label: "Pendidikan dan nilai TKA" },
+  { id: "keluarga", label: "Data keluarga" },
+  { id: "rumah", label: "Data rumah" },
+  { id: "catatan-khusus", label: "Catatan khusus" },
+  { id: "pendukung", label: "Pendukung ekonomi" },
 ];
 
 export const pengguna = [
-  { nama_pengguna: "anita.dummy", nama: "Anita Dummy", bergabung: "2026-10-03" },
+  {
+    nama_pengguna: "anita.dummy",
+    nama: "Anita Dummy",
+    bergabung: "2026-10-03",
+  },
   { nama_pengguna: "budi.dummy", nama: "Budi Dummy", bergabung: "2026-10-03" },
-  { nama_pengguna: "citra.dummy", nama: "Citra Dummy", bergabung: "2026-10-03" },
+  {
+    nama_pengguna: "citra.dummy",
+    nama: "Citra Dummy",
+    bergabung: "2026-10-03",
+  },
   { nama_pengguna: "dewa.dummy", nama: "Dewa Dummy", bergabung: "2026-10-03" },
   { nama_pengguna: "eka.dummy", nama: "Eka Dummy", bergabung: "2026-10-03" },
-  { nama_pengguna: "fajar.dummy", nama: "Fajar Dummy", bergabung: "2026-10-03" },
+  {
+    nama_pengguna: "fajar.dummy",
+    nama: "Fajar Dummy",
+    bergabung: "2026-10-03",
+  },
   { nama_pengguna: "gita.dummy", nama: "Gita Dummy", bergabung: "2026-10-05" },
   { nama_pengguna: "hana.dummy", nama: "Hana Dummy", bergabung: "2026-10-05" },
-  { nama_pengguna: "indra.dummy", nama: "Indra Dummy", bergabung: "2026-10-05" },
+  {
+    nama_pengguna: "indra.dummy",
+    nama: "Indra Dummy",
+    bergabung: "2026-10-05",
+  },
 ];
 
 // Tanggal dihitung dari saat halaman dimuat supaya contoh akses aktif tidak
@@ -123,7 +141,14 @@ export const permintaanMasuk = [
 ];
 
 // Isi data pribadi yang dibagikan pemilik, dibuat dari urutan pengguna.
-const TEMPAT_LAHIR = ["Malang", "Sidoarjo", "Surabaya", "Gresik", "Kediri", "Madiun"];
+const TEMPAT_LAHIR = [
+  "Malang",
+  "Sidoarjo",
+  "Surabaya",
+  "Gresik",
+  "Kediri",
+  "Madiun",
+];
 const PROGRAM_STUDI = [
   "Sistem Informasi",
   "Teknik Elektro",
@@ -158,9 +183,18 @@ export function dataContoh(pemilik, kategori) {
             label: "Tempat dan tanggal lahir",
             nilai: `${TEMPAT_LAHIR[i % TEMPAT_LAHIR.length]}, ${10 + i} Maret 2006`,
           },
-          { label: "Alamat email", nilai: `${pemilik.nama_pengguna}@example.com` },
-          { label: "Asal sekolah", nilai: `SMA Negeri Dummy ${((i + 1) % 3) + 1}` },
-          { label: "Program studi", nilai: PROGRAM_STUDI[i % PROGRAM_STUDI.length] },
+          {
+            label: "Alamat email",
+            nilai: `${pemilik.nama_pengguna}@example.com`,
+          },
+          {
+            label: "Asal sekolah",
+            nilai: `SMA Negeri Dummy ${((i + 1) % 3) + 1}`,
+          },
+          {
+            label: "Program studi",
+            nilai: PROGRAM_STUDI[i % PROGRAM_STUDI.length],
+          },
         ]
       : [],
     berkas: kategori.flatMap((k) => BERKAS_CONTOH[k] ?? []),
