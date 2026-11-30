@@ -173,8 +173,23 @@ export async function muatPermintaanMasuk() {
   return daftar;
 }
 
-export function batalkanPermintaan(id) {
-  ubah((k) => ({ keluar: k.keluar.filter((p) => p.id !== id) }));
+export async function batalkanPermintaan(id) {
+  await panggil(`/berbagi/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+
+  // Pertahankan riwayat permintaan, jangan hapus dari daftar.
+  ubah((k) => ({
+    keluar: k.keluar.map((p) =>
+      p.id === id
+        ? {
+            ...p,
+            status: "dibatalkan",
+            waktu_diubah: new Date().toISOString(),
+          }
+        : p,
+    ),
+  }));
 }
 
 const ubahMasuk = (id, perubahan) =>

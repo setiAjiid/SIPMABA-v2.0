@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Button from "../../components/Button";
 import {
   BarisKosong,
@@ -38,12 +38,19 @@ function keteranganWaktu(p) {
         ? `Berakhir ${formatTanggal(p.berlaku_sampai)}`
         : "Permintaan berakhir";
 
+    case "dibatalkan":
+      return "Dibatalkan oleh Anda";
+
     default:
       return `Diajukan ${formatTanggal(p.waktu_diajukan)}`;
   }
 }
 
-function Aksi({ permintaan: p, onBatal, onAjukanUlang }) {
+function Aksi({
+  permintaan: p,
+  onBatal,
+  onAjukanUlang,
+}) {
   switch (p.status) {
     case "disetujui":
       return (
@@ -60,7 +67,9 @@ function Aksi({ permintaan: p, onBatal, onAjukanUlang }) {
     case "aktif":
       return (
         <>
-          <Lencana varian="sukses">Kunci terpasang</Lencana>
+          <Lencana varian="sukses">
+            Kunci terpasang
+          </Lencana>
           <Button to={`/berbagi/permintaan/${p.id}/data`}>
             Lihat data
           </Button>
@@ -72,7 +81,9 @@ function Aksi({ permintaan: p, onBatal, onAjukanUlang }) {
       return (
         <>
           {p.status === "ditolak" ? (
-            <Lencana varian="galat">Ditolak</Lencana>
+            <Lencana varian="galat">
+              Ditolak
+            </Lencana>
           ) : (
             <Lencana>Berakhir</Lencana>
           )}
@@ -89,6 +100,10 @@ function Aksi({ permintaan: p, onBatal, onAjukanUlang }) {
         </>
       );
 
+    case "dibatalkan":
+      return <Lencana>Dibatalkan</Lencana>;
+
+    case "menunggu":
     default:
       return (
         <>
@@ -111,9 +126,12 @@ export default function PermintaanSaya() {
   const [dibatalkan, setDibatalkan] = useState(null);
   const [diajukanUlang, setDiajukanUlang] = useState(null);
   const [memuat, setMemuat] = useState(true);
+  const [sedangMembatalkan, setSedangMembatalkan] =
+    useState(false);
   const [galat, setGalat] = useState("");
+  const [galatBatal, setGalatBatal] = useState("");
 
-  async function muatData() {
+  const muatData = useCallback(async () => {
     setMemuat(true);
     setGalat("");
 
@@ -121,16 +139,38 @@ export default function PermintaanSaya() {
       await muatPermintaanKeluar();
     } catch (err) {
       setGalat(
-        err?.message || "Gagal mengambil daftar permintaan.",
+        err?.message || "Gagal mengambil daftar permintaan."
       );
     } finally {
       setMemuat(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     muatData();
-  }, []);
+  }, [muatData]);
+
+  async function prosesBatalkan() {
+    if (!dibatalkan || sedangMembatalkan) return;
+
+    setSedangMembatalkan(true);
+    setGalatBatal("");
+
+    try {
+      await batalkanPermintaan(dibatalkan.id);
+
+      setDibatalkan(null);
+
+      // Sinkronkan kembali daftar dengan data dari server.
+      await muatData();
+    } catch (err) {
+      setGalatBatal(
+        err?.message || "Gagal membatalkan permintaan."
+      );
+    } finally {
+      setSedangMembatalkan(false);
+    }
+  }
 
   return (
     <KerangkaBerbagi
@@ -158,6 +198,7 @@ export default function PermintaanSaya() {
             <BarisKosong>
               <span className="flex flex-col items-center gap-3">
                 <span role="alert">{galat}</span>
+
                 <Button
                   type="button"
                   variant="secondary"
@@ -198,12 +239,13 @@ export default function PermintaanSaya() {
                 >
                   <Aksi
                     permintaan={p}
-                    onBatal={() =>
+                    onBatal={() => {
+                      setGalatBatal("");
                       setDibatalkan({
                         ...p,
                         nama: pemilik.nama,
-                      })
-                    }
+                      });
+                    }}
                     onAjukanUlang={
                       pemilik.nama_pengguna
                         ? () => setDiajukanUlang(pemilik)
@@ -219,14 +261,22 @@ export default function PermintaanSaya() {
       {dibatalkan && (
         <DialogKonfirmasi
           judul={`Batalkan permintaan ke ${dibatalkan.nama}?`}
-          keterangan="Permintaan dihapus dari kotak masuk pemilik. Anda dapat mengajukannya lagi kapan saja."
-          labelSetuju="Batalkan permintaan"
+          keterangan={
+            galatBatal ||
+            "Permintaan yang masih menunggu akan dibatalkan. Riwayat permintaan tetap tersimpan."
+          }
+          labelSetuju={
+            sedangMembatalkan
+              ? "Membatalkan..."
+              : "Batalkan permintaan"
+          }
           labelBatal="Kembali"
-          onSetuju={() => {
-            batalkanPermintaan(dibatalkan.id);
+          onSetuju={prosesBatalkan}
+          onTutup={() => {
+            if (sedangMembatalkan) return;
             setDibatalkan(null);
+            setGalatBatal("");
           }}
-          onTutup={() => setDibatalkan(null)}
         />
       )}
 
