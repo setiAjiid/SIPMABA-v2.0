@@ -124,6 +124,55 @@ export async function muatPermintaanKeluar() {
   return daftar;
 }
 
+function petakanPermintaanMasuk(p) {
+  const cakupanDiminta = p.cakupan_diminta ?? [];
+  const cakupanDisetujui = p.cakupan_disetujui ?? [];
+  const berkasDiminta = p.berkas_diminta ?? [];
+  const berkasDisetujui = p.berkas_disetujui ?? [];
+
+  return {
+    id: p.id,
+
+    // DTO backend tidak menyediakan username peminta.
+    peminta: null,
+    peminta_id: p.peminta_id,
+    peminta_nama: p.peminta_nama,
+
+    pemilik_id: p.pemilik_id,
+    pemilik_nama: p.pemilik_nama,
+
+    status: p.aktif ? "aktif" : p.status,
+    aktif: p.aktif,
+
+    data: cakupanDisetujui.length ? cakupanDisetujui : cakupanDiminta,
+
+    cakupan_diminta: cakupanDiminta,
+    cakupan_disetujui: cakupanDisetujui,
+
+    berkas_diminta: berkasDiminta,
+    berkas_disetujui: berkasDisetujui,
+
+    jumlah_berkas: berkasDisetujui.length || berkasDiminta.length,
+
+    pesan: p.pesan_peminta ?? "",
+    pesan_pemilik: p.pesan_pemilik ?? "",
+
+    waktu_diajukan: p.dibuat_pada,
+    waktu_diubah: p.diubah_pada,
+    berlaku_sampai: p.berlaku_sampai,
+  };
+}
+
+export async function muatPermintaanMasuk() {
+  const response = await panggil("/berbagi/masuk");
+
+  const daftar = (response?.permintaan ?? []).map(petakanPermintaanMasuk);
+
+  ubah(() => ({ masuk: daftar }));
+
+  return daftar;
+}
+
 export function batalkanPermintaan(id) {
   ubah((k) => ({ keluar: k.keluar.filter((p) => p.id !== id) }));
 }
