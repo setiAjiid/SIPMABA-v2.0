@@ -1,4 +1,5 @@
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import Button from "../../components/Button";
 import {
   BarisKosong,
@@ -14,21 +15,29 @@ import {
   batalkanPermintaan,
   cariPengguna,
   formatTanggal,
+  muatPermintaanKeluar,
   ringkasData,
   useBerbagi,
 } from "../../lib/berbagi";
 
-// Keterangan waktu di samping ringkasan data, sesuai status permintaan.
 function keteranganWaktu(p) {
   switch (p.status) {
     case "disetujui":
-      return `Disetujui ${formatTanggal(p.waktu_disetujui)}`;
+      return "Disetujui";
+
     case "aktif":
-      return `Berlaku sampai ${formatTanggal(p.berlaku_sampai)}`;
+      return p.berlaku_sampai
+        ? `Berlaku sampai ${formatTanggal(p.berlaku_sampai)}`
+        : "Akses aktif";
+
     case "ditolak":
-      return `Ditolak ${formatTanggal(p.waktu_ditolak)}`;
+      return "Ditolak";
+
     case "berakhir":
-      return `Berakhir ${formatTanggal(p.berlaku_sampai)}`;
+      return p.berlaku_sampai
+        ? `Berakhir ${formatTanggal(p.berlaku_sampai)}`
+        : "Permintaan berakhir";
+
     default:
       return `Diajukan ${formatTanggal(p.waktu_diajukan)}`;
   }
@@ -39,17 +48,25 @@ function Aksi({ permintaan: p, onBatal, onAjukanUlang }) {
     case "disetujui":
       return (
         <>
-          <Lencana varian="tindakan">Menunggu kunci dari Anda</Lencana>
-          <Button to={`/berbagi/permintaan/${p.id}/kunci`}>Masukkan kunci</Button>
+          <Lencana varian="tindakan">
+            Menunggu kunci dari Anda
+          </Lencana>
+          <Button to={`/berbagi/permintaan/${p.id}/kunci`}>
+            Masukkan kunci
+          </Button>
         </>
       );
+
     case "aktif":
       return (
         <>
           <Lencana varian="sukses">Kunci terpasang</Lencana>
-          <Button to={`/berbagi/permintaan/${p.id}/data`}>Lihat data</Button>
+          <Button to={`/berbagi/permintaan/${p.id}/data`}>
+            Lihat data
+          </Button>
         </>
       );
+
     case "ditolak":
     case "berakhir":
       return (
@@ -59,16 +76,28 @@ function Aksi({ permintaan: p, onBatal, onAjukanUlang }) {
           ) : (
             <Lencana>Berakhir</Lencana>
           )}
-          <Button type="button" variant="secondary" onClick={onAjukanUlang}>
-            Ajukan ulang
-          </Button>
+
+          {onAjukanUlang && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onAjukanUlang}
+            >
+              Ajukan ulang
+            </Button>
+          )}
         </>
       );
+
     default:
       return (
         <>
           <Lencana>Menunggu persetujuan</Lencana>
-          <Button type="button" variant="secondary" onClick={onBatal}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onBatal}
+          >
             Batalkan
           </Button>
         </>
@@ -78,8 +107,30 @@ function Aksi({ permintaan: p, onBatal, onAjukanUlang }) {
 
 export default function PermintaanSaya() {
   const { pengguna, keluar } = useBerbagi();
+
   const [dibatalkan, setDibatalkan] = useState(null);
   const [diajukanUlang, setDiajukanUlang] = useState(null);
+  const [memuat, setMemuat] = useState(true);
+  const [galat, setGalat] = useState("");
+
+  async function muatData() {
+    setMemuat(true);
+    setGalat("");
+
+    try {
+      await muatPermintaanKeluar();
+    } catch (err) {
+      setGalat(
+        err?.message || "Gagal mengambil daftar permintaan.",
+      );
+    } finally {
+      setMemuat(false);
+    }
+  }
+
+  useEffect(() => {
+    muatData();
+  }, []);
 
   return (
     <KerangkaBerbagi
@@ -90,39 +141,78 @@ export default function PermintaanSaya() {
         <JudulSeksi
           judul="Permintaan yang diajukan"
           keterangan={
-            keluar.length > 0
-              ? `${keluar.length} permintaan.`
-              : "Belum ada permintaan."
+            memuat
+              ? "Memuat permintaan..."
+              : `${keluar.length} permintaan.`
           }
         />
+
         <KartuDaftar catatan="Kunci dikirim pemilik lewat email atau WhatsApp dalam bentuk terenkripsi. Kunci hanya dapat dibuka dengan kunci pribadi Anda.">
-          {keluar.length === 0 && (
+          {memuat && (
+            <BarisKosong>
+              Memuat daftar permintaan...
+            </BarisKosong>
+          )}
+
+          {!memuat && galat && (
+            <BarisKosong>
+              <span className="flex flex-col items-center gap-3">
+                <span role="alert">{galat}</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={muatData}
+                >
+                  Coba lagi
+                </Button>
+              </span>
+            </BarisKosong>
+          )}
+
+          {!memuat && !galat && keluar.length === 0 && (
             <BarisKosong>
               <span className="flex flex-col items-center gap-4">
-                Anda belum mengajukan permintaan akses. Cari pengguna untuk
-                memulai.
+                Anda belum mengajukan permintaan akses.
+
                 <Button to="/berbagi" variant="secondary">
                   Cari pengguna
                 </Button>
               </span>
             </BarisKosong>
           )}
-          {keluar.map((p) => {
-            const pemilik = cariPengguna(pengguna, p.pemilik);
-            return (
-              <BarisPengguna
-                key={p.id}
-                nama={pemilik.nama}
-                keterangan={`${ringkasData(p)} · ${keteranganWaktu(p)}`}
-              >
-                <Aksi
-                  permintaan={p}
-                  onBatal={() => setDibatalkan({ ...p, nama: pemilik.nama })}
-                  onAjukanUlang={() => setDiajukanUlang(pemilik)}
-                />
-              </BarisPengguna>
-            );
-          })}
+
+          {!memuat &&
+            !galat &&
+            keluar.map((p) => {
+              const pemilik =
+                cariPengguna(pengguna, p.pemilik) ?? {
+                  nama: p.pemilik_nama || "Pengguna",
+                  nama_pengguna: null,
+                };
+
+              return (
+                <BarisPengguna
+                  key={p.id}
+                  nama={pemilik.nama}
+                  keterangan={`${ringkasData(p)} · ${keteranganWaktu(p)}`}
+                >
+                  <Aksi
+                    permintaan={p}
+                    onBatal={() =>
+                      setDibatalkan({
+                        ...p,
+                        nama: pemilik.nama,
+                      })
+                    }
+                    onAjukanUlang={
+                      pemilik.nama_pengguna
+                        ? () => setDiajukanUlang(pemilik)
+                        : null
+                    }
+                  />
+                </BarisPengguna>
+              );
+            })}
         </KartuDaftar>
       </section>
 
@@ -139,12 +229,18 @@ export default function PermintaanSaya() {
           onTutup={() => setDibatalkan(null)}
         />
       )}
+
       {diajukanUlang && (
         <DialogAjukan
           pengguna={diajukanUlang}
           onTutup={() => setDiajukanUlang(null)}
+          onTerkirim={() => {
+            setDiajukanUlang(null);
+            muatData();
+          }}
         />
       )}
     </KerangkaBerbagi>
   );
 }
+

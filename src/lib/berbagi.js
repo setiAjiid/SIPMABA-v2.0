@@ -87,6 +87,43 @@ export async function ajukanPermintaan(
   return baru;
 }
 
+function petakanPermintaanKeluar(p) {
+  return {
+    id: p.id,
+    pemilik: p.pemilik_id,
+    pemilik_id: p.pemilik_id,
+    pemilik_nama: p.pemilik_nama,
+    peminta_id: p.peminta_id,
+    peminta_nama: p.peminta_nama,
+    data: p.cakupan_disetujui?.length
+      ? p.cakupan_disetujui
+      : (p.cakupan_diminta ?? []),
+    cakupan_diminta: p.cakupan_diminta ?? [],
+    cakupan_disetujui: p.cakupan_disetujui ?? [],
+    berkas_diminta: p.berkas_diminta ?? [],
+    berkas_disetujui: p.berkas_disetujui ?? [],
+    pesan: p.pesan_peminta ?? "",
+    pesan_pemilik: p.pesan_pemilik ?? "",
+    status: p.status,
+    waktu_diajukan: p.dibuat_pada,
+    waktu_diubah: p.diubah_pada,
+    berlaku_sampai: p.berlaku_sampai,
+    aktif: p.aktif,
+  };
+}
+
+export async function muatPermintaanKeluar() {
+  const response = await panggil("/berbagi/keluar");
+
+  const daftar = (response?.permintaan ?? []).map(petakanPermintaanKeluar);
+
+  ubah(() => ({
+    keluar: daftar,
+  }));
+
+  return daftar;
+}
+
 export function batalkanPermintaan(id) {
   ubah((k) => ({ keluar: k.keluar.filter((p) => p.id !== id) }));
 }
