@@ -246,7 +246,7 @@ export async function cabutAkses(id) {
 
 export async function setujuiPermintaan(
   id,
-  { data, berkas_ids = [], hari, mode, pesan = "" },
+  { data = [], berkas_ids = [], hari, mode, pesan = "" },
 ) {
   const response = await panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
     method: "POST",
