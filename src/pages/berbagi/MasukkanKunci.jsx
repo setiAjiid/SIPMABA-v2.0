@@ -5,6 +5,7 @@ import Button from "../../components/Button";
 import InputKataSandi from "../../components/InputKataSandi";
 import { JudulSeksi } from "../../components/berbagi/DaftarPengguna";
 import FormBuatKunci from "../../components/berbagi/FormBuatKunci";
+import FormPulihkanKunci from "../../components/berbagi/FormPulihkanKunci";
 import KerangkaBerbagi, {
   TidakTersedia,
 } from "../../components/berbagi/KerangkaBerbagi";
@@ -206,8 +207,15 @@ function FormKunci({ permintaan, pemilik }) {
     return (
       <section className="flex flex-col gap-4">
         <JudulSeksi
-          judul="Buat pasangan kunci dulu"
-          keterangan={`Pasangan kunci tidak ditemukan di peramban ini. Paket dari ${pemilik.nama} dienkripsi untuk kunci publik yang terdaftar saat persetujuan, jadi hanya kunci pribadi pasangannya yang bisa membukanya. Bila kunci itu hilang, buat kunci baru lalu minta ${pemilik.nama} menyetujui ulang.`}
+          judul="Pulihkan pasangan kunci dulu"
+          keterangan={`Pasangan kunci tidak ditemukan di peramban ini. Paket dari ${pemilik.nama} dienkripsi untuk kunci publik yang terdaftar saat persetujuan, jadi hanya kunci pribadi pasangannya yang bisa membukanya. Pulihkan dari berkas cadangan kunci Anda.`}
+        />
+        <div className="rounded-xl border border-border bg-surface p-6 shadow-card">
+          <FormPulihkanKunci />
+        </div>
+        <JudulSeksi
+          judul="Tidak punya cadangan?"
+          keterangan={`Buat kunci baru, lalu minta ${pemilik.nama} menyetujui ulang permintaan Anda, karena paket yang sudah dikirim tidak bisa dibuka dengan kunci baru.`}
         />
         <div className="rounded-xl border border-border bg-surface p-6 shadow-card">
           <FormBuatKunci />

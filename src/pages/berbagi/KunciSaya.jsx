@@ -3,6 +3,7 @@ import Button from "../../components/Button";
 import { JudulSeksi } from "../../components/berbagi/DaftarPengguna";
 import Dialog from "../../components/berbagi/Dialog";
 import FormBuatKunci from "../../components/berbagi/FormBuatKunci";
+import FormPulihkanKunci from "../../components/berbagi/FormPulihkanKunci";
 import KerangkaBerbagi from "../../components/berbagi/KerangkaBerbagi";
 import Lencana from "../../components/berbagi/Lencana";
 import {
@@ -82,6 +83,7 @@ function StatusServer({ kunci }) {
 function PasanganKunci({ kunci, menungguKunci }) {
   const [info, setInfo] = useState("");
   const [buatUlang, setBuatUlang] = useState(false);
+  const [pulihkan, setPulihkan] = useState(false);
 
   async function salin() {
     setInfo(
@@ -120,6 +122,13 @@ function PasanganKunci({ kunci, menungguKunci }) {
                 onClick={() => setBuatUlang(true)}
               >
                 Buat ulang kunci
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setPulihkan(true)}
+              >
+                Pulihkan dari cadangan
               </Button>
             </div>
             {info && (
@@ -167,6 +176,22 @@ function PasanganKunci({ kunci, menungguKunci }) {
           />
         </Dialog>
       )}
+
+      {pulihkan && (
+        <Dialog
+          judul="Pulihkan pasangan kunci?"
+          keterangan="Kunci di peramban ini diganti dengan kunci dari cadangan. Bila sidiknya berbeda dengan kunci di server, daftarkan ulang agar pemilik data memakai kunci yang benar."
+          onTutup={() => setPulihkan(false)}
+        >
+          <FormPulihkanKunci
+            onBatal={() => setPulihkan(false)}
+            onSelesai={() => {
+              setPulihkan(false);
+              setInfo("Pasangan kunci dipulihkan dari cadangan.");
+            }}
+          />
+        </Dialog>
+      )}
     </>
   );
 }
@@ -199,6 +224,18 @@ export default function KunciSaya() {
           </div>
         )}
       </section>
+
+      {kunciDimuat && !kunci && (
+        <section className="flex flex-col gap-4">
+          <JudulSeksi
+            judul="Punya cadangan kunci?"
+            keterangan="Bila sebelumnya Anda sudah membuat kunci di perangkat lain, pulihkan dari berkas cadangannya agar paket yang sudah dikirim kepada Anda tetap bisa dibuka."
+          />
+          <div className="rounded-xl border border-border bg-surface p-6 shadow-card">
+            <FormPulihkanKunci />
+          </div>
+        </section>
+      )}
 
       <section className="flex flex-col gap-4">
         <JudulSeksi
