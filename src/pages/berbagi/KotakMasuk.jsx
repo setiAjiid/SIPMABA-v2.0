@@ -66,8 +66,10 @@ export default function KotakMasuk() {
     (p) => p.status === "menunggu",
   );
 
-  const aktif = masuk.filter(
-    (p) => p.status === "aktif",
+  // Akses yang sudah disetujui, termasuk yang masih menunggu peminta membuka
+  // paket kunci. Keduanya bisa dicabut pemilik.
+  const diberikan = masuk.filter(
+    (p) => p.status === "aktif" || p.status === "menunggu_aktivasi",
   );
 
   function tanya(jenis, permintaan) {
@@ -207,21 +209,27 @@ export default function KotakMasuk() {
             <KartuDaftar
               catatan="Mencabut akses menghapus kunci bersama yang tersimpan di server. Kunci yang sudah dikirim tidak dapat dipakai lagi."
             >
-              {aktif.length === 0 && (
+              {diberikan.length === 0 && (
                 <BarisKosong>
                   Belum ada akses yang Anda berikan.
                 </BarisKosong>
               )}
 
-              {aktif.map((p) => (
+              {diberikan.map((p) => (
                 <BarisPengguna
                   key={p.id}
                   nama={nama(p)}
                   keterangan={`${ringkasData(p)} · Berlaku sampai ${formatTanggal(p.berlaku_sampai)}`}
                 >
-                  <Lencana varian="sukses">
-                    Aktif
-                  </Lencana>
+                  {p.status === "aktif" ? (
+                    <Lencana varian="sukses">
+                      Aktif
+                    </Lencana>
+                  ) : (
+                    <Lencana>
+                      Menunggu peminta membuka paket
+                    </Lencana>
+                  )}
 
                   <Button
                     type="button"
