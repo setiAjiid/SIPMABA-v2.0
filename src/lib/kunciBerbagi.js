@@ -27,6 +27,10 @@ const keB64 = (buffer) => {
 
 const dariB64 = (teks) => Uint8Array.from(atob(teks), (c) => c.charCodeAt(0));
 
+// base64url tanpa padding, format kunci bersama yang diterima server.
+export const keB64Url = (bytes) =>
+  keB64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
 // Delapan byte pertama SHA-256, ditulis "9F2A 41C7 B03E 5D18".
 export async function sidikDari(bytes) {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));

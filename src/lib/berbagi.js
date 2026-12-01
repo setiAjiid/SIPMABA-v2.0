@@ -244,11 +244,15 @@ export async function cabutAkses(id) {
   });
 }
 
+// Pada mode manual, `kunci_bersama` adalah kunci AES-256 (base64url) yang
+// dibuat pemilik di peramban ini. Daftar tidak dimuat ulang di sini agar
+// halaman persetujuan tetap bisa menampilkan paket kunci; Kotak masuk
+// memuat ulang sendiri saat dibuka.
 export async function setujuiPermintaan(
   id,
-  { data = [], berkas_ids = [], hari, mode, pesan = "" },
+  { data = [], berkas_ids = [], hari, mode, pesan = "", kunci_bersama },
 ) {
-  const response = await panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
+  return panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
     method: "POST",
     body: {
       setuju: true,
@@ -257,14 +261,18 @@ export async function setujuiPermintaan(
       durasi_hari: Number(hari),
       pesan,
       mode, // "automatic" | "manual"
+      kunci_bersama,
     },
   });
-
-  // Reload from backend so the UI reflects its actual status.
-  await muatPermintaanMasuk();
-
-  return response;
 }
+
+// Server meneruskan paket ke email peminta. Paket sudah terenkripsi kunci
+// publik peminta, jadi server dan penyedia email hanya melihat ciphertext.
+export const kirimPaketLewatEmail = (namaPenggunaPenerima, paket, sidik) =>
+  panggil("/berbagi/kirim-kunci", {
+    method: "POST",
+    body: { nama_pengguna_penerima: namaPenggunaPenerima, paket, sidik },
+  });
 
 export async function aktifkanBerbagi(id, kode) {
   const response = await panggil(
