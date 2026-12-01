@@ -6,8 +6,7 @@ import { jumlahMenunggu, muatKunci, useBerbagi } from "../../lib/berbagi";
 const daftarTab = [
   { to: "/berbagi", label: "Cari pengguna", end: true },
   { to: "/berbagi/permintaan", label: "Permintaan saya" },
-  { to: "/berbagi/kotak-masuk", label: "Kotak masuk", jumlah: true },
-  { to: "/berbagi/kunci", label: "Kunci saya" },
+  { to: "/berbagi/kotak-masuk", label: "Kotak masuk" },
 ];
 
 // Kerangka bersama halaman Berbagi: sapaan, judul, dan tab navigasi.
