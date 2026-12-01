@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Button from "../../components/Button";
 import Input from "../../components/Input";
 import {
@@ -39,39 +38,32 @@ export default function CariPengguna() {
   const [memuat, setMemuat] = useState(true);
   const [galat, setGalat] = useState("");
 
-  // Ambil daftar pengguna dari backend.
-  useEffect(() => {
-    let aktif = true;
-
-    async function ambilPengguna() {
+  const ambilPengguna = useCallback(
+    async ({ tampilkanMemuat = true, segar = false } = {}) => {
       try {
-        setMemuat(true);
+        if (tampilkanMemuat) setMemuat(true);
         setGalat("");
 
-        const respons = await panggil("/berbagi/users");
+        // Tambahkan query param timestamp jika 'segar' agar browser tidak memakai cache GET
+        const url = segar
+          ? `/berbagi/users?_t=${Date.now()}`
+          : "/berbagi/users";
+        const respons = await panggil(url);
 
-        if (!aktif) return;
-
-        setPengguna(
-          Array.isArray(respons?.data) ? respons.data : []
-        );
+        setPengguna(Array.isArray(respons?.data) ? respons.data : []);
       } catch (err) {
-        if (!aktif) return;
-
         setGalat(err.message || "Gagal mengambil daftar pengguna.");
       } finally {
-        if (aktif) {
-          setMemuat(false);
-        }
+        if (tampilkanMemuat) setMemuat(false);
       }
-    }
+    },
+    [],
+  );
 
+  // Ambil daftar pengguna dari backend saat halaman pertama kali dibuka.
+  useEffect(() => {
     ambilPengguna();
-
-    return () => {
-      aktif = false;
-    };
-  }, []);
+  }, [ambilPengguna]);
 
   // Pencarian berdasarkan nama pengguna atau nomor pendaftaran.
   const kunci = kataKunci.trim().toLowerCase();
@@ -90,16 +82,33 @@ export default function CariPengguna() {
     setPesan("");
   }
 
+  async function handleTerkirim(p) {
+    const namaTujuan = p.nama || tujuan?.nama_pengguna;
+
+    // Cocokkan berdasarkan id maupun nama_pengguna agar status pasti langsung berubah
+    setPengguna((lama) =>
+      lama.map((item) =>
+        (p.id && item.id === p.id) ||
+        item.nama_pengguna === (p.nama_pengguna || tujuan?.nama_pengguna)
+          ? { ...item, status_berbagi: "menunggu" }
+          : item,
+      ),
+    );
+
+    setPesan(`Permintaan terkirim ke ${namaTujuan}.`);
+    setTujuan(null);
+
+    // Beri jeda singkat agar transaksi backend selesai, lalu ambil data segar (tanpa cache)
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await ambilPengguna({ tampilkanMemuat: false, segar: true });
+  }
+
   return (
     <KerangkaBerbagi
       judul="Cari pengguna"
       keterangan="Ajukan permintaan untuk melihat data pribadi pengguna lain. Data baru dapat dibuka setelah pemilik menyetujui dan mengirimkan kunci kepada Anda."
     >
-      <form
-        onSubmit={cari}
-        role="search"
-        className="flex items-center gap-3"
-      >
+      <form onSubmit={cari} role="search" className="flex items-center gap-3">
         <Input
           type="search"
           aria-label="Cari nama pengguna atau nomor pendaftaran"
@@ -132,23 +141,7 @@ export default function CariPengguna() {
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setMemuat(true);
-                setGalat("");
-
-                panggil("/berbagi/users")
-                  .then((respons) => {
-                    setPengguna(
-                      Array.isArray(respons?.data)
-                        ? respons.data
-                        : []
-                    );
-                  })
-                  .catch((err) => {
-                    setGalat(err.message || "Gagal mengambil pengguna.");
-                  })
-                  .finally(() => setMemuat(false));
-              }}
+              onClick={() => ambilPengguna()}
             >
               Coba lagi
             </Button>
@@ -162,16 +155,10 @@ export default function CariPengguna() {
         )}
 
         <KartuDaftar catatan="Hanya nama pengguna dan nomor pendaftaran yang ditampilkan. Data pribadi tidak terlihat sebelum pemilik menyetujui permintaan.">
-          {memuat && (
-            <BarisKosong>
-              Memuat daftar pengguna...
-            </BarisKosong>
-          )}
+          {memuat && <BarisKosong>Memuat daftar pengguna...</BarisKosong>}
 
           {!memuat && !galat && hasil.length === 0 && (
-            <BarisKosong>
-              Data tidak ditemukan
-            </BarisKosong>
+            <BarisKosong>Data tidak ditemukan</BarisKosong>
           )}
 
           {!memuat &&
@@ -200,15 +187,9 @@ export default function CariPengguna() {
         <DialogAjukan
           pengguna={tujuan}
           onTutup={() => setTujuan(null)}
-          onTerkirim={(p) => {
-            setPesan(
-              `Permintaan terkirim ke ${p.nama || tujuan.nama_pengguna}.`
-            );
-            setTujuan(null);
-          }}
+          onTerkirim={handleTerkirim}
         />
       )}
     </KerangkaBerbagi>
   );
 }
-
