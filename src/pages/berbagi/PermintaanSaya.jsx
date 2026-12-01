@@ -106,6 +106,9 @@ function Aksi({
     case "dibatalkan":
       return <Lencana>Dibatalkan</Lencana>;
 
+    case "dicabut":
+      return <Lencana>Dicabut</Lencana>;
+
     case "menunggu":
     default:
       return (
