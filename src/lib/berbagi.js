@@ -274,18 +274,13 @@ export const kirimPaketLewatEmail = (namaPenggunaPenerima, paket, sidik) =>
     body: { nama_pengguna_penerima: namaPenggunaPenerima, paket, sidik },
   });
 
-export async function aktifkanBerbagi(id, kode) {
-  const response = await panggil(
-    `/berbagi/${encodeURIComponent(id)}/aktifkan`,
-    {
-      method: "POST",
-      body: { kode: kode.trim() },
-    },
-  );
-
-  await muatPermintaanKeluar();
-  return response;
-}
+// `kode` adalah kunci bersama (base64url) hasil membuka paket RSA-OAEP.
+// Daftar tidak dimuat ulang di sini; halaman tujuan memuat datanya sendiri.
+export const aktifkanBerbagi = (id, kode) =>
+  panggil(`/berbagi/${encodeURIComponent(id)}/aktifkan`, {
+    method: "POST",
+    body: { kode },
+  });
 
 const ubahKeluar = (id, perubahan) =>
   ubah((k) => ({
