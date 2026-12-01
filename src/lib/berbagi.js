@@ -197,8 +197,24 @@ const ubahMasuk = (id, perubahan) =>
     masuk: k.masuk.map((p) => (p.id === id ? { ...p, ...perubahan } : p)),
   }));
 
-export const tolakPermintaan = (id) =>
-  ubahMasuk(id, { status: "ditolak", waktu_ditolak: new Date().toISOString() });
+export async function tolakPermintaan(id, pesan = "") {
+  await panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
+    method: "POST",
+    body: {
+      setuju: false,
+      cakupan: [],
+      berkas_ids: [],
+      durasi_hari: 1,
+      pesan,
+    },
+  });
+
+  ubahMasuk(id, {
+    status: "ditolak",
+    pesan_pemilik: pesan,
+    waktu_ditolak: new Date().toISOString(),
+  });
+}
 
 // Mencabut akses juga menghapus kunci bersama yang disimpan untuk peminta.
 export const cabutAkses = (id) =>

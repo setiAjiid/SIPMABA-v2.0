@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import Button from "../../components/Button";
 import {
@@ -27,6 +26,8 @@ export default function KotakMasuk() {
   const [konfirmasi, setKonfirmasi] = useState(null);
   const [memuat, setMemuat] = useState(true);
   const [galat, setGalat] = useState("");
+  const [sedangMemproses, setSedangMemproses] = useState(false);
+  const [galatAksi, setGalatAksi] = useState("");
 
   // Memuat daftar permintaan masuk dari backend.
   useEffect(() => {
@@ -70,6 +71,7 @@ export default function KotakMasuk() {
   );
 
   function tanya(jenis, permintaan) {
+    setGalatAksi("");
     setKonfirmasi({
       jenis,
       permintaan,
@@ -77,16 +79,50 @@ export default function KotakMasuk() {
     });
   }
 
-  function jalankan() {
-    if (!konfirmasi) return;
+  function tutupKonfirmasi() {
+    if (sedangMemproses) return;
 
-    if (konfirmasi.jenis === "tolak") {
-      tolakPermintaan(konfirmasi.permintaan.id);
-    } else {
-      cabutAkses(konfirmasi.permintaan.id);
-    }
-
+    setGalatAksi("");
     setKonfirmasi(null);
+  }
+
+  // Menjalankan aksi setelah pengguna mengonfirmasi dialog.
+  async function jalankan() {
+    if (!konfirmasi || sedangMemproses) return;
+
+    try {
+      setSedangMemproses(true);
+      setGalatAksi("");
+
+      if (konfirmasi.jenis === "tolak") {
+        await tolakPermintaan(konfirmasi.permintaan.id);
+      } else {
+        await cabutAkses(konfirmasi.permintaan.id);
+      }
+
+      setKonfirmasi(null);
+    } catch (err) {
+      setGalatAksi(
+        err.message || "Gagal memproses permintaan.",
+      );
+    } finally {
+      setSedangMemproses(false);
+    }
+  }
+
+  async function cobaMuatLagi() {
+    try {
+      setMemuat(true);
+      setGalat("");
+
+      await muatPermintaanMasuk();
+    } catch (err) {
+      setGalat(
+        err.message || "Gagal memuat permintaan masuk.",
+      );
+    } finally {
+      setMemuat(false);
+    }
   }
 
   return (
@@ -106,22 +142,12 @@ export default function KotakMasuk() {
           className="rounded-lg border border-error/30 bg-error/5 px-4 py-3 text-sm text-error"
         >
           {galat}
+
           <div className="mt-2">
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setGalat("");
-                setMemuat(true);
-                muatPermintaanMasuk()
-                  .catch((err) => {
-                    setGalat(
-                      err.message ||
-                        "Gagal memuat permintaan masuk.",
-                    );
-                  })
-                  .finally(() => setMemuat(false));
-              }}
+              onClick={cobaMuatLagi}
             >
               Coba lagi
             </Button>
@@ -211,26 +237,38 @@ export default function KotakMasuk() {
         </>
       )}
 
-      {konfirmasi?.jenis === "tolak" && (
+      {konfirmasi && (
         <DialogKonfirmasi
-          judul={`Tolak permintaan ${konfirmasi.nama}?`}
-          keterangan={`${konfirmasi.nama} akan melihat permintaannya ditolak dan tidak menerima data apa pun. Mereka masih dapat mengajukan permintaan baru.`}
-          labelSetuju="Tolak permintaan"
+          judul={
+            konfirmasi.jenis === "tolak"
+              ? `Tolak permintaan ${konfirmasi.nama}?`
+              : `Cabut akses ${konfirmasi.nama}?`
+          }
+          keterangan={
+            konfirmasi.jenis === "tolak"
+              ? `${konfirmasi.nama} akan melihat permintaannya ditolak dan tidak menerima data apa pun. Mereka masih dapat mengajukan permintaan baru.`
+              : `Kunci bersama untuk ${konfirmasi.nama} dihapus dari server, sehingga data Anda langsung tidak dapat dibuka lagi. Tindakan ini tidak dapat dibatalkan.`
+          }
+          labelSetuju={
+            sedangMemproses
+              ? "Memproses..."
+              : konfirmasi.jenis === "tolak"
+                ? "Tolak permintaan"
+                : "Cabut akses"
+          }
           onSetuju={jalankan}
-          onTutup={() => setKonfirmasi(null)}
+          onTutup={tutupKonfirmasi}
         />
       )}
 
-      {konfirmasi?.jenis === "cabut" && (
-        <DialogKonfirmasi
-          judul={`Cabut akses ${konfirmasi.nama}?`}
-          keterangan={`Kunci bersama untuk ${konfirmasi.nama} dihapus dari server, sehingga data Anda langsung tidak dapat dibuka lagi. Tindakan ini tidak dapat dibatalkan.`}
-          labelSetuju="Cabut akses"
-          onSetuju={jalankan}
-          onTutup={() => setKonfirmasi(null)}
-        />
+      {galatAksi && (
+        <div
+          role="alert"
+          className="rounded-lg border border-error/30 bg-error/5 px-4 py-3 text-sm text-error"
+        >
+          {galatAksi}
+        </div>
       )}
     </KerangkaBerbagi>
   );
 }
-
