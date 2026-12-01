@@ -14,6 +14,7 @@ import {
   ambilCiphertextDokumen,
   unduhDokumen,
   unggahDokumen,
+  verifikasiDokumen,
 } from "../lib/dokumen";
 import { daftarUlang, unggahBerkas } from "../data/berkas";
 
@@ -109,6 +110,7 @@ export default function Berkas() {
         onUnduh: (berkas, algoritma, lapor) =>
           unduhDokumen(berkas, algoritma, lapor),
         onCiphertext: ambilCiphertextDokumen,
+        onVerifikasi: (berkas) => verifikasiDokumen(berkas.id),
         onHapus: async (berkas) => {
           await hapusBerkas(berkas.id);
           muatUlang();
