@@ -61,9 +61,23 @@ export default function CariPengguna() {
   );
 
   // Ambil daftar pengguna dari backend saat halaman pertama kali dibuka.
+  // State awal sudah "memuat", jadi state hanya diubah setelah respons tiba.
   useEffect(() => {
-    ambilPengguna();
-  }, [ambilPengguna]);
+    let aktif = true;
+    panggil("/berbagi/users")
+      .then((respons) => {
+        if (aktif) setPengguna(Array.isArray(respons?.data) ? respons.data : []);
+      })
+      .catch((err) => {
+        if (aktif) setGalat(err.message || "Gagal mengambil daftar pengguna.");
+      })
+      .finally(() => {
+        if (aktif) setMemuat(false);
+      });
+    return () => {
+      aktif = false;
+    };
+  }, []);
 
   // Pencarian berdasarkan nama pengguna atau nomor pendaftaran.
   const kunci = kataKunci.trim().toLowerCase();

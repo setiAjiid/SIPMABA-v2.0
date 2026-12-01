@@ -99,20 +99,14 @@ function FormSetujui({ permintaan, peminta }) {
     () => permintaan.berkas_diminta ?? [],
   );
 
-  // Sinkronkan pilihan awal saat daftar berkas selesai dimuat jika peminta meminta berkas.
-  useEffect(() => {
-    if (!daftarBerkasTersedia.length) return;
-
+  // Hanya berkas yang benar-benar tersedia yang ikut dipilih. Dihitung dari
+  // pilihan mentah, jadi tidak perlu effect yang menyalin ulang state.
+  // Bila peminta meminta berkas yang tidak ada, pemilik memilih manual.
+  const berkasDipilih = useMemo(() => {
+    if (!daftarBerkasTersedia.length) return berkasTerpilih;
     const tersediaIds = new Set(daftarBerkasTersedia.map((b) => b.id));
-    setBerkasTerpilih((lama) => {
-      const valid = lama.filter((id) => tersediaIds.has(id));
-      if (valid.length > 0) return valid;
-
-      // Jika peminta meminta berkas secara umum tanpa ID spesifik,
-      // pemilik tetap memilih manual (tidak otomatis mencentang semua).
-      return [];
-    });
-  }, [daftarBerkasTersedia]);
+    return berkasTerpilih.filter((id) => tersediaIds.has(id));
+  }, [berkasTerpilih, daftarBerkasTersedia]);
 
   const [hari, setHari] = useState("7");
   // undefined = belum dimuat, null = peminta belum punya kunci publik.
@@ -189,7 +183,7 @@ function FormSetujui({ permintaan, peminta }) {
   }
 
   async function setujui() {
-    if (cakupanTerpilih.length === 0 && berkasTerpilih.length === 0) {
+    if (cakupanTerpilih.length === 0 && berkasDipilih.length === 0) {
       setGalatData(
         "Pilih minimal satu cakupan data diri atau satu dokumen yang akan dibagikan.",
       );
@@ -223,7 +217,7 @@ function FormSetujui({ permintaan, peminta }) {
 
       await setujuiPermintaan(permintaan.id, {
         data: cakupanTerpilih,
-        berkas_ids: berkasTerpilih,
+        berkas_ids: berkasDipilih,
         hari: Number(hari),
         kunci_bersama: keB64Url(bersama.mentah),
       });
@@ -310,7 +304,7 @@ function FormSetujui({ permintaan, peminta }) {
           {/* Bagian B: Dokumen Individual */}
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-1 text-sm font-semibold text-ink">
-              Dokumen individual ({berkasTerpilih.length} dipilih)
+              Dokumen individual ({berkasDipilih.length} dipilih)
             </legend>
 
             {!berkasState ? (
@@ -325,7 +319,7 @@ function FormSetujui({ permintaan, peminta }) {
                   <KotakCentang
                     key={item.id}
                     label={labelBerkas(item)}
-                    checked={berkasTerpilih.includes(item.id)}
+                    checked={berkasDipilih.includes(item.id)}
                     onChange={() => alihBerkas(item.id)}
                   />
                 ))}

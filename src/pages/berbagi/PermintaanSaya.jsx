@@ -152,9 +152,23 @@ export default function PermintaanSaya() {
     }
   }, []);
 
+  // Pemuatan awal: state awal sudah "memuat", jadi state hanya diubah
+  // setelah respons tiba. muatData dipakai untuk muat ulang.
   useEffect(() => {
-    muatData();
-  }, [muatData]);
+    let aktif = true;
+    muatPermintaanKeluar()
+      .catch((err) => {
+        if (aktif) {
+          setGalat(err?.message || "Gagal mengambil daftar permintaan.");
+        }
+      })
+      .finally(() => {
+        if (aktif) setMemuat(false);
+      });
+    return () => {
+      aktif = false;
+    };
+  }, []);
 
   async function prosesBatalkan() {
     if (!dibatalkan || sedangMembatalkan) return;
