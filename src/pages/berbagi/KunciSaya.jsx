@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "../../components/Button";
 import { JudulSeksi } from "../../components/berbagi/DaftarPengguna";
 import Dialog from "../../components/berbagi/Dialog";
@@ -13,13 +13,71 @@ import {
 } from "../../components/berbagi/Rincian";
 import { ambilNama } from "../../lib/api";
 import {
+  ambilKunciPublikSaya,
   formatTanggal,
   salinTeks,
   unduhTeks,
+  unggahKunciPublik,
   useBerbagi,
 } from "../../lib/berbagi";
 import { ALGORITMA } from "../../lib/berkas";
 import { pemPublik } from "../../lib/kunciBerbagi";
+
+// Kunci publik yang dipakai pemilik data adalah yang tersimpan di server.
+// Bila berbeda dengan kunci di peramban ini (misalnya kunci dibuat di
+// perangkat lain), paket yang dikirim kepada Anda tidak bisa dibuka di sini.
+function StatusServer({ kunci }) {
+  const [server, setServer] = useState(undefined);
+  const [galat, setGalat] = useState("");
+  const [sibuk, setSibuk] = useState(false);
+
+  useEffect(() => {
+    let aktif = true;
+    ambilKunciPublikSaya()
+      .then((hasil) => aktif && setServer(hasil))
+      .catch((err) => aktif && setGalat(err.message));
+    return () => {
+      aktif = false;
+    };
+  }, [kunci.sidik]);
+
+  async function daftarkan() {
+    setSibuk(true);
+    setGalat("");
+    try {
+      setServer(await unggahKunciPublik(kunci.publik));
+    } catch (err) {
+      setGalat(err.message || "Kunci publik gagal didaftarkan.");
+    } finally {
+      setSibuk(false);
+    }
+  }
+
+  if (galat) {
+    return <span className="text-sm text-error">{galat}</span>;
+  }
+  if (server === undefined) {
+    return <span className="text-sm text-muted">Memeriksa...</span>;
+  }
+  if (server?.sidik === kunci.sidik) {
+    return <Lencana varian="sukses">Terdaftar</Lencana>;
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-3">
+      <Lencana varian="tindakan">
+        {server ? "Berbeda dengan kunci di server" : "Belum terdaftar"}
+      </Lencana>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={daftarkan}
+        disabled={sibuk}
+      >
+        {sibuk ? "Mendaftarkan..." : "Daftarkan kunci ini"}
+      </Button>
+    </span>
+  );
+}
 
 function PasanganKunci({ kunci, menungguKunci }) {
   const [info, setInfo] = useState("");
@@ -84,6 +142,9 @@ function PasanganKunci({ kunci, menungguKunci }) {
         <BarisRincian label="Kunci pribadi">
           <Lencana varian="sukses">Tersimpan terenkripsi</Lencana>
         </BarisRincian>
+        <BarisRincian label="Kunci publik di server">
+          <StatusServer kunci={kunci} />
+        </BarisRincian>
       </KartuRincian>
 
       {buatUlang && (
@@ -113,7 +174,9 @@ function PasanganKunci({ kunci, menungguKunci }) {
 export default function KunciSaya() {
   const { kunci, kunciDimuat, keluar, masuk } = useBerbagi();
   const kunciBersama = masuk.filter((p) => p.status === "aktif").length;
-  const menungguKunci = keluar.filter((p) => p.status === "disetujui").length;
+  const menungguKunci = keluar.filter(
+    (p) => p.status === "menunggu_aktivasi",
+  ).length;
 
   return (
     <KerangkaBerbagi
@@ -156,7 +219,9 @@ export default function KunciSaya() {
             Satu set per berkas, terbungkus kunci pengguna.
           </BarisRincian>
           <BarisRincian label="Kunci bersama">
-            {kunciBersama} aktif. Tersimpan terbungkus kunci milik pemilik data.
+            Dibuat pemilik data di perambannya dan dikirim kepada peminta
+            terenkripsi kunci publik peminta. Server hanya menyimpan hash-nya
+            sampai akses diaktifkan. {kunciBersama} akses keluar aktif.
           </BarisRincian>
         </KartuRincian>
       </section>

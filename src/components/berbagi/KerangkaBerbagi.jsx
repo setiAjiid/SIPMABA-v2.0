@@ -7,6 +7,7 @@ const daftarTab = [
   { to: "/berbagi", label: "Cari pengguna", end: true },
   { to: "/berbagi/permintaan", label: "Permintaan saya" },
   { to: "/berbagi/kotak-masuk", label: "Kotak masuk" },
+  { to: "/berbagi/kunci", label: "Kunci saya" },
 ];
 
 // Kerangka bersama halaman Berbagi: sapaan, judul, dan tab navigasi.
