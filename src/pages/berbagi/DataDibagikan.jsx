@@ -119,12 +119,8 @@ export default function DataDibagikan() {
       }
     }
 
-    if (id) {
-      muatData();
-    } else {
-      setGalat("ID permintaan tidak ditemukan.");
-      setLoading(false);
-    }
+    // Rute /berbagi/permintaan/:id/data selalu membawa id.
+    if (id) muatData();
 
     return () => {
       aktif = false;

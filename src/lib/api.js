@@ -39,7 +39,7 @@ export const cekSession = async () => {
   try {
     const data = await panggil("/beranda");
     return !!data;
-  } catch (err) {
+  } catch {
     return false;
   }
 };

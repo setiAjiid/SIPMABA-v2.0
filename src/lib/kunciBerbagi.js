@@ -172,3 +172,51 @@ export function pemPublik(publikB64) {
   const baris = publikB64.match(/.{1,64}/g).join("\n");
   return `-----BEGIN PUBLIC KEY-----\n${baris}\n-----END PUBLIC KEY-----\n`;
 }
+
+// Memulihkan pasangan kunci dari berkas cadangan (hasil "Unduh cadangan").
+// Cadangan diperiksa utuh: sidik dihitung ulang dari kunci publik, kunci
+// pribadi harus terbuka dengan kata sandi, dan keduanya harus berpasangan.
+export async function pulihkanCadangan(teks, kataSandi) {
+  let kunci;
+  try {
+    kunci = JSON.parse(teks);
+  } catch {
+    throw new GalatKunci("Berkas cadangan bukan JSON yang sah.");
+  }
+  const p = kunci?.pribadi;
+  if (
+    kunci?.versi !== 1 ||
+    typeof kunci.publik !== "string" ||
+    !p?.salt ||
+    !p?.iv ||
+    !p?.data ||
+    !Number.isInteger(p.iterasi)
+  ) {
+    throw new GalatKunci("Berkas ini bukan cadangan kunci SIPMABA.");
+  }
+
+  let spki;
+  try {
+    spki = dariB64(kunci.publik);
+  } catch {
+    throw new GalatKunci("Kunci publik di cadangan rusak.");
+  }
+  const sidik = await sidikDari(spki);
+
+  const pribadi = await bukaKunciPribadi(kunci, kataSandi);
+  const uji = crypto.getRandomValues(new Uint8Array(32));
+  let hasil;
+  try {
+    const sandi = await bungkusKunci(uji, kunci.publik);
+    hasil = new Uint8Array(
+      await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pribadi, dariB64(sandi)),
+    );
+  } catch {
+    throw new GalatKunci("Kunci publik dan kunci pribadi di cadangan tidak berpasangan.");
+  }
+  if (hasil.length !== uji.length || hasil.some((b, i) => b !== uji[i])) {
+    throw new GalatKunci("Kunci publik dan kunci pribadi di cadangan tidak berpasangan.");
+  }
+
+  return { ...kunci, sidik };
+}
