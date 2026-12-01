@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { File } from "lucide-react";
 import { useParams } from "react-router-dom";
+
 import Button from "../../components/Button";
 import { JudulSeksi } from "../../components/berbagi/DaftarPengguna";
 import KerangkaBerbagi, {
@@ -8,24 +9,158 @@ import KerangkaBerbagi, {
 } from "../../components/berbagi/KerangkaBerbagi";
 import Lencana from "../../components/berbagi/Lencana";
 import { BarisRincian, KartuRincian } from "../../components/berbagi/Rincian";
-import { dataContoh } from "../../data/berbagi";
+
 import {
   aksesBerlaku,
   ambilBerkasDibagikan,
-  cariPengguna,
+  ambilBiodataDibagikan,
   formatTanggal,
-  useBerbagi,
+  muatDetailPermintaan,
 } from "../../lib/berbagi";
 
 const PERMINTAAN = "/berbagi/permintaan";
 
+const NAMA_TAB = {
+  "data-diri": "Data Diri",
+  pendidikan: "Pendidikan",
+  keluarga: "Keluarga",
+  rumah: "Rumah",
+  "catatan-khusus": "Catatan Khusus",
+  pendukung: "Pendukung Ekonomi",
+};
+
+function formatNilai(value) {
+  if (value === null || value === undefined || value === "") {
+    return "-";
+  }
+
+  if (typeof value === "boolean") {
+    return value ? "Ya" : "Tidak";
+  }
+
+  if (Array.isArray(value)) {
+    return value.length ? value.map(formatNilai).join(", ") : "-";
+  }
+
+  if (typeof value === "object") {
+    return Object.entries(value)
+      .map(([key, val]) => `${key}: ${formatNilai(val)}`)
+      .join(" | ");
+  }
+
+  return String(value);
+}
+
+function formatLabel(value) {
+  return value
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export default function DataDibagikan() {
   const { id } = useParams();
-  const { pengguna, keluar } = useBerbagi();
-  const [galat, setGalat] = useState("");
-  const permintaan = keluar.find((p) => p.id === id);
 
-  if (!aksesBerlaku(permintaan)) {
+  const [permintaan, setPermintaan] = useState(null);
+  const [biodata, setBiodata] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [galat, setGalat] = useState("");
+  const [berkasLoading, setBerkasLoading] = useState("");
+
+  useEffect(() => {
+    let aktif = true;
+
+    async function muatData() {
+      setLoading(true);
+      setGalat("");
+
+      try {
+        const data = await muatDetailPermintaan(id);
+
+        if (!aktif) return;
+
+        setPermintaan(data);
+
+        if (!aksesBerlaku(data)) {
+          return;
+        }
+
+        const hasil = {};
+
+        for (const tab of data.data ?? []) {
+          try {
+            hasil[tab] = await ambilBiodataDibagikan(id, tab);
+          } catch (err) {
+            hasil[tab] = null;
+            console.error(`Gagal memuat ${tab}:`, err);
+          }
+        }
+
+        if (aktif) {
+          setBiodata(hasil);
+        }
+      } catch (err) {
+        if (aktif) {
+          setGalat(err.message);
+        }
+      } finally {
+        if (aktif) {
+          setLoading(false);
+        }
+      }
+    }
+
+    muatData();
+
+    return () => {
+      aktif = false;
+    };
+  }, [id]);
+
+  async function bukaBerkas(berkasId, mode) {
+    setGalat("");
+    setBerkasLoading(berkasId);
+
+    try {
+      const hasil = await ambilBerkasDibagikan(permintaan.id, berkasId);
+
+      const url = URL.createObjectURL(hasil.blob);
+
+      if (mode === "lihat") {
+        window.open(url, "_blank", "noopener,noreferrer");
+
+        // Keep the object URL available briefly for the new tab.
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else {
+        const tautan = document.createElement("a");
+        tautan.href = url;
+        tautan.download = hasil.nama || "berkas";
+        document.body.appendChild(tautan);
+        tautan.click();
+        tautan.remove();
+
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (err) {
+      setGalat(err.message);
+    } finally {
+      setBerkasLoading("");
+    }
+  }
+
+  if (loading) {
+    return (
+      <KerangkaBerbagi
+        sapaan="Permintaan saya"
+        sapaanKe={PERMINTAAN}
+        judul="Memuat data..."
+        tab={false}
+      >
+        <p className="text-sm text-muted">Mengambil data dari server.</p>
+      </KerangkaBerbagi>
+    );
+  }
+
+  if (!permintaan || !aksesBerlaku(permintaan)) {
     return (
       <KerangkaBerbagi
         sapaan="Permintaan saya"
@@ -54,48 +189,63 @@ export default function DataDibagikan() {
     );
   }
 
-  const pemilik = cariPengguna(pengguna, permintaan.pemilik);
-  const { biodata, berkas } = dataContoh(pemilik, permintaan.data);
-
-  async function buka(namaBerkas) {
-    setGalat("");
-    try {
-      await ambilBerkasDibagikan(permintaan.id, namaBerkas);
-    } catch (err) {
-      setGalat(err.message);
-    }
-  }
+  const tabs = permintaan.data ?? [];
+  const berkas = permintaan.berkas_disetujui ?? [];
 
   return (
     <KerangkaBerbagi
       sapaan="Permintaan saya"
       sapaanKe={PERMINTAAN}
-      judul={`Data pribadi ${pemilik.nama}`}
-      keterangan={`Data ini dibuka dengan kunci bersama dari ${pemilik.nama}. Anda hanya dapat melihatnya selama akses berlaku.`}
+      judul={`Data pribadi ${permintaan.pemilik_nama}`}
+      keterangan={`Data ini dibagikan oleh ${permintaan.pemilik_nama}. Anda hanya dapat melihatnya selama akses berlaku.`}
       tab={false}
     >
       <div className="flex flex-wrap items-center gap-4">
         <Lencana>Hanya baca</Lencana>
+
         <p className="text-xs text-muted">
           Berlaku sampai {formatTanggal(permintaan.berlaku_sampai)}
         </p>
       </div>
 
-      {biodata.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <JudulSeksi
-            judul="Biodata"
-            keterangan="Ringkasan dari bagian biodata yang dibagikan."
-          />
-          <KartuRincian>
-            {biodata.map((b) => (
-              <BarisRincian key={b.label} label={b.label} tebal>
-                {b.nilai}
-              </BarisRincian>
-            ))}
-          </KartuRincian>
-        </section>
+      {galat && (
+        <p role="alert" className="text-sm text-error">
+          {galat}
+        </p>
       )}
+
+      {tabs.map((tab) => {
+        const data = biodata[tab];
+
+        return (
+          <section key={tab} className="flex flex-col gap-4">
+            <JudulSeksi
+              judul={NAMA_TAB[tab] ?? formatLabel(tab)}
+              keterangan={`Data ${NAMA_TAB[tab] ?? tab} yang dibagikan.`}
+            />
+
+            {data === null || data === undefined ? (
+              <p className="text-sm text-muted">
+                Data tidak tersedia atau gagal dimuat.
+              </p>
+            ) : (
+              <KartuRincian>
+                {typeof data === "object" && !Array.isArray(data) ? (
+                  Object.entries(data).map(([key, value]) => (
+                    <BarisRincian key={key} label={formatLabel(key)} tebal>
+                      {formatNilai(value)}
+                    </BarisRincian>
+                  ))
+                ) : (
+                  <BarisRincian label="Data" tebal>
+                    {formatNilai(data)}
+                  </BarisRincian>
+                )}
+              </KartuRincian>
+            )}
+          </section>
+        );
+      })}
 
       {berkas.length > 0 && (
         <section className="flex flex-col gap-4">
@@ -103,41 +253,40 @@ export default function DataDibagikan() {
             judul="Berkas"
             keterangan={`${berkas.length} berkas dibagikan.`}
           />
-          {galat && (
-            <p role="alert" className="text-sm text-error">
-              {galat}
-            </p>
-          )}
+
           <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
             <ul className="divide-y divide-border">
-              {berkas.map((b) => (
+              {berkas.map((berkasId) => (
                 <li
-                  key={b.nama}
+                  key={berkasId}
                   className="flex flex-wrap items-center gap-4 px-6 py-4"
                 >
                   <span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-ink">
                     <File className="size-6" aria-hidden="true" />
                   </span>
+
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <p className="truncate text-sm leading-5 font-bold text-ink">
-                      {b.nama}
+                    <p className="truncate text-sm font-bold text-ink">
+                      {berkasId}
                     </p>
-                    <p className="truncate text-xs text-muted">{b.rincian}</p>
+                    <p className="text-xs text-muted">Berkas terenkripsi</p>
                   </div>
+
                   <div className="flex shrink-0 gap-3">
                     <Button
                       type="button"
                       variant="secondary"
-                      aria-label={`Lihat ${b.nama}`}
-                      onClick={() => buka(b.nama)}
+                      disabled={!!berkasLoading}
+                      onClick={() => bukaBerkas(berkasId, "lihat")}
                     >
-                      Lihat
+                      {berkasLoading === berkasId ? "Memuat..." : "Lihat"}
                     </Button>
+
                     <Button
                       type="button"
                       variant="secondary"
-                      aria-label={`Unduh ${b.nama}`}
-                      onClick={() => buka(b.nama)}
+                      disabled={!!berkasLoading}
+                      onClick={() => bukaBerkas(berkasId, "unduh")}
                     >
                       Unduh
                     </Button>
@@ -145,9 +294,10 @@ export default function DataDibagikan() {
                 </li>
               ))}
             </ul>
+
             <p className="border-t border-border bg-background px-6 py-4 text-xs text-muted">
               Berkas didekripsi saat dibuka dan hanya dapat diakses selama masa
-              berlaku. Jangan menyebarkannya tanpa izin pemilik.
+              berlaku.
             </p>
           </div>
         </section>

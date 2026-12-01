@@ -51,28 +51,30 @@ export const permintaanUntuk = (keluar, namaPengguna) =>
 
 // Permintaan baru menggantikan permintaan lama kepada pemilik yang sama
 // (ditolak atau berakhir), sehingga satu pemilik hanya punya satu baris.
+// Tambahkan parameter berkasIds pada ajukanPermintaan jika peminta juga memilih dokumen
 export async function ajukanPermintaan(
   pemilik,
   data,
   pesan = "",
   durasiHari = 7,
+  berkasIds = [],
 ) {
   const response = await panggil("/berbagi", {
     method: "POST",
     body: {
       nama_pengguna_pemilik: pemilik,
       cakupan: data,
-      berkas_ids: [],
+      berkas_ids: berkasIds,
       pesan,
       durasi_hari: durasiHari,
     },
   });
 
-  // Sesuaikan pemetaan ini dengan JSON response dari controller.
   const baru = {
     id: response.id,
     pemilik,
     data: response.cakupan ?? data,
+    berkas_diminta: response.berkas_diminta ?? berkasIds,
     pesan: response.pesan ?? pesan,
     status: response.status,
     waktu_diajukan: response.dibuat_pada ?? new Date().toISOString(),
@@ -80,7 +82,7 @@ export async function ajukanPermintaan(
   };
 
   ubah((state) => ({
-    ...state,
+    state,
     keluar: [baru, ...state.keluar.filter((item) => item.pemilik !== pemilik)],
   }));
 
@@ -104,12 +106,24 @@ function petakanPermintaanKeluar(p) {
     berkas_disetujui: p.berkas_disetujui ?? [],
     pesan: p.pesan_peminta ?? "",
     pesan_pemilik: p.pesan_pemilik ?? "",
-    status: p.status,
+    status: p.aktif ? "aktif" : p.status,
     waktu_diajukan: p.dibuat_pada,
     waktu_diubah: p.diubah_pada,
     berlaku_sampai: p.berlaku_sampai,
     aktif: p.aktif,
   };
+}
+
+export async function muatDetailPermintaan(id) {
+  const response = await panggil(`/berbagi/${encodeURIComponent(id)}`);
+
+  return petakanPermintaanKeluar(response);
+}
+
+export async function ambilBiodataDibagikan(id, tab) {
+  return panggil(
+    `/berbagi/${encodeURIComponent(id)}/biodata/${encodeURIComponent(tab)}`,
+  );
 }
 
 export async function muatPermintaanKeluar() {
@@ -217,28 +231,52 @@ export async function tolakPermintaan(id, pesan = "") {
 }
 
 // Mencabut akses juga menghapus kunci bersama yang disimpan untuk peminta.
-export const cabutAkses = (id) =>
+export async function cabutAkses(id) {
+  await panggil(`/berbagi/${encodeURIComponent(id)}/cabut`, {
+    method: "POST",
+  });
+
   ubahMasuk(id, {
     status: "dicabut",
+    aktif: false,
     waktu_dicabut: new Date().toISOString(),
     paket_kunci: undefined,
   });
+}
 
-export function setujuiPermintaan(
+export async function setujuiPermintaan(
   id,
-  { data, jumlah_berkas, hari, sidik_kunci },
+  { data, berkas_ids = [], hari, mode, pesan = "" },
 ) {
-  const sekarang = Date.now();
-  ubahMasuk(id, {
-    status: "aktif",
-    data,
-    jumlah_berkas,
-    sidik_kunci,
-    waktu_disetujui: new Date(sekarang).toISOString(),
-    berlaku_sampai: new Date(
-      sekarang + hari * 24 * 60 * 60 * 1000,
-    ).toISOString(),
+  const response = await panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
+    method: "POST",
+    body: {
+      setuju: true,
+      cakupan: data,
+      berkas_ids,
+      durasi_hari: Number(hari),
+      pesan,
+      mode, // "automatic" | "manual"
+    },
   });
+
+  // Reload from backend so the UI reflects its actual status.
+  await muatPermintaanMasuk();
+
+  return response;
+}
+
+export async function aktifkanBerbagi(id, kode) {
+  const response = await panggil(
+    `/berbagi/${encodeURIComponent(id)}/aktifkan`,
+    {
+      method: "POST",
+      body: { kode: kode.trim() },
+    },
+  );
+
+  await muatPermintaanKeluar();
+  return response;
 }
 
 const ubahKeluar = (id, perubahan) =>
@@ -331,12 +369,29 @@ export function siapkanPaketContoh(id) {
 export const jumlahMenunggu = (masuk) =>
   masuk.filter((p) => p.status === "menunggu").length;
 
-// Isi berkas milik pengguna lain hanya bisa didekripsi server dengan kunci
-// bersama, jadi belum tersedia selama endpoint berbagi belum ada.
-export async function ambilBerkasDibagikan(permintaanId, namaBerkas) {
-  throw new Error(
-    `Isi ${namaBerkas} belum dapat dibuka karena server berbagi belum tersambung.`,
+export async function ambilBerkasDibagikan(permintaanId, berkasId) {
+  const response = await panggil(
+    `/berbagi/${encodeURIComponent(permintaanId)}/berkas/${encodeURIComponent(berkasId)}`,
   );
+
+  if (!response?.isi_base64) {
+    throw new Error("Isi berkas tidak ditemukan.");
+  }
+
+  const binary = atob(response.isi_base64);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  return {
+    nama: response.nama_asli,
+    tipe: response.tipe_mime || "application/octet-stream",
+    blob: new Blob([bytes], {
+      type: response.tipe_mime || "application/octet-stream",
+    }),
+  };
 }
 
 export const aksesBerlaku = (permintaan) =>
@@ -395,13 +450,24 @@ export function waktuRelatif(waktu) {
 // diketahui (pemilik belum memilih berkas yang dibagikan).
 export function ringkasData(permintaan) {
   const bagian = [];
-  if (permintaan.data.includes("biodata")) bagian.push("biodata");
-  const mintaBerkas = permintaan.data.some((d) => d !== "biodata");
-  if (permintaan.jumlah_berkas > 0) {
-    bagian.push(`${permintaan.jumlah_berkas} berkas`);
-  } else if (mintaBerkas && permintaan.jumlah_berkas === undefined) {
-    bagian.push("berkas");
+  const cakupan = permintaan.data ?? [];
+
+  // Ubah dari cakupan.includes("biodata") menjadi pengecekan cakupan biodata yang valid
+  const jumlahCakupan = cakupan.length;
+  if (jumlahCakupan > 0) {
+    bagian.push(`${jumlahCakupan} bagian biodata`);
   }
+
+  const jumlahBerkas =
+    permintaan.berkas_disetujui?.length ||
+    permintaan.berkas_diminta?.length ||
+    permintaan.jumlah_berkas ||
+    0;
+
+  if (jumlahBerkas > 0) {
+    bagian.push(`${jumlahBerkas} dokumen`);
+  }
+
   const teks = bagian.join(" dan ");
-  return teks.charAt(0).toUpperCase() + teks.slice(1);
+  return teks ? teks.charAt(0).toUpperCase() + teks.slice(1) : "Data";
 }

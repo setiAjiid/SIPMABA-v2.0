@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from "react";
 import Button from "../../components/Button";
 import {
@@ -20,10 +19,14 @@ import {
   useBerbagi,
 } from "../../lib/berbagi";
 
+function statusEfektif(p) {
+  return p.aktif ? "aktif" : p.status;
+}
+
 function keteranganWaktu(p) {
-  switch (p.status) {
+  switch (statusEfektif(p)) {
     case "disetujui":
-      return "Disetujui";
+      return "Disetujui · Menunggu aktivasi";
 
     case "aktif":
       return p.berlaku_sampai
@@ -51,15 +54,15 @@ function Aksi({
   onBatal,
   onAjukanUlang,
 }) {
-  switch (p.status) {
+  switch (statusEfektif(p)) {
     case "disetujui":
       return (
         <>
           <Lencana varian="tindakan">
-            Menunggu kunci dari Anda
+            Menunggu kode aktivasi
           </Lencana>
           <Button to={`/berbagi/permintaan/${p.id}/kunci`}>
-            Masukkan kunci
+            Masukkan kode
           </Button>
         </>
       );
@@ -68,7 +71,7 @@ function Aksi({
       return (
         <>
           <Lencana varian="sukses">
-            Kunci terpasang
+            Akses aktif
           </Lencana>
           <Button to={`/berbagi/permintaan/${p.id}/data`}>
             Lihat data
@@ -175,7 +178,7 @@ export default function PermintaanSaya() {
   return (
     <KerangkaBerbagi
       judul="Permintaan saya"
-      keterangan="Pantau permintaan akses yang Anda ajukan. Setelah pemilik menyetujui, kunci dikirim lewat email atau WhatsApp dan harus dimasukkan di sini."
+      keterangan="Pantau permintaan akses yang Anda ajukan. Jika pemilik memilih aktivasi otomatis, data langsung dapat dilihat; jika manual, masukkan kode aktivasi dari pemilik."
     >
       <section className="flex flex-col gap-4">
         <JudulSeksi
@@ -187,7 +190,7 @@ export default function PermintaanSaya() {
           }
         />
 
-        <KartuDaftar catatan="Kunci dikirim pemilik lewat email atau WhatsApp dalam bentuk terenkripsi. Kunci hanya dapat dibuka dengan kunci pribadi Anda.">
+        <KartuDaftar catatan="Untuk persetujuan dengan aktivasi manual, pemilik akan mengirimkan kode aktivasi lewat WhatsApp atau email untuk mengaktifkan akses.">
           {memuat && (
             <BarisKosong>
               Memuat daftar permintaan...
@@ -293,4 +296,3 @@ export default function PermintaanSaya() {
     </KerangkaBerbagi>
   );
 }
-
