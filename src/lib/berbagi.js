@@ -369,28 +369,78 @@ export function siapkanPaketContoh(id) {
 export const jumlahMenunggu = (masuk) =>
   masuk.filter((p) => p.status === "menunggu").length;
 
-export async function ambilBerkasDibagikan(permintaanId, berkasId) {
-  const response = await panggil(
-    `/berbagi/${encodeURIComponent(permintaanId)}/berkas/${encodeURIComponent(berkasId)}`,
+export async function ambilInfoBerkasDibagikan(permintaanId, berkasId) {
+  return panggil(
+    `/berbagi/${encodeURIComponent(permintaanId)}/berkas/${encodeURIComponent(berkasId)}/info`,
   );
+}
 
-  if (!response?.isi_base64) {
-    throw new Error("Isi berkas tidak ditemukan.");
-  }
-
-  const binary = atob(response.isi_base64);
+function base64KeBytes(base64) {
+  const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
 
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
 
+  return bytes;
+}
+
+export async function ambilBerkasDibagikan(permintaanId, berkasId, onProgress) {
+  const info = await ambilInfoBerkasDibagikan(permintaanId, berkasId);
+
+  const tipe = info.tipe_mime || "application/octet-stream";
+
+  // Berkas kecil: ambil satu respons.
+  if (!info.chunked) {
+    const response = await panggil(
+      `/berbagi/${encodeURIComponent(permintaanId)}/berkas/${encodeURIComponent(berkasId)}`,
+    );
+
+    if (!response?.isi_base64) {
+      throw new Error("Isi berkas tidak ditemukan.");
+    }
+
+    const bytes = base64KeBytes(response.isi_base64);
+
+    onProgress?.(100);
+
+    return {
+      nama: response.nama_asli || info.nama_asli,
+      tipe: response.tipe_mime || tipe,
+      blob: new Blob([bytes], {
+        type: response.tipe_mime || tipe,
+      }),
+    };
+  }
+
+  // Berkas besar: ambil setiap chunk secara berurutan.
+  const jumlah = Number(info.chunk_count);
+
+  if (!Number.isInteger(jumlah) || jumlah < 1) {
+    throw new Error("Jumlah chunk dokumen tidak valid.");
+  }
+
+  const bagian = [];
+
+  for (let index = 0; index < jumlah; index++) {
+    const response = await panggil(
+      `/berbagi/${encodeURIComponent(permintaanId)}/berkas/${encodeURIComponent(berkasId)}/chunk/${index}`,
+    );
+
+    if (!response?.isi_base64 || Number(response.index) !== index) {
+      throw new Error(`Chunk ${index} tidak valid.`);
+    }
+
+    bagian.push(base64KeBytes(response.isi_base64));
+
+    onProgress?.(Math.round(((index + 1) / jumlah) * 100));
+  }
+
   return {
-    nama: response.nama_asli,
-    tipe: response.tipe_mime || "application/octet-stream",
-    blob: new Blob([bytes], {
-      type: response.tipe_mime || "application/octet-stream",
-    }),
+    nama: info.nama_asli || "dokumen",
+    tipe,
+    blob: new Blob(bagian, { type: tipe }),
   };
 }
 

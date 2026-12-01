@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { File } from "lucide-react";
 import { useParams } from "react-router-dom";
@@ -8,7 +9,10 @@ import KerangkaBerbagi, {
   TidakTersedia,
 } from "../../components/berbagi/KerangkaBerbagi";
 import Lencana from "../../components/berbagi/Lencana";
-import { BarisRincian, KartuRincian } from "../../components/berbagi/Rincian";
+import {
+  BarisRincian,
+  KartuRincian,
+} from "../../components/berbagi/Rincian";
 
 import {
   aksesBerlaku,
@@ -39,12 +43,14 @@ function formatNilai(value) {
   }
 
   if (Array.isArray(value)) {
-    return value.length ? value.map(formatNilai).join(", ") : "-";
+    return value.length
+      ? value.map(formatNilai).join(", ")
+      : "-";
   }
 
   if (typeof value === "object") {
     return Object.entries(value)
-      .map(([key, val]) => `${key}: ${formatNilai(val)}`)
+      .map(([key, val]) => `${formatLabel(key)}: ${formatNilai(val)}`)
       .join(" | ");
   }
 
@@ -52,7 +58,7 @@ function formatNilai(value) {
 }
 
 function formatLabel(value) {
-  return value
+  return String(value)
     .replaceAll("_", " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
@@ -72,6 +78,8 @@ export default function DataDibagikan() {
     async function muatData() {
       setLoading(true);
       setGalat("");
+      setPermintaan(null);
+      setBiodata({});
 
       try {
         const data = await muatDetailPermintaan(id);
@@ -87,6 +95,8 @@ export default function DataDibagikan() {
         const hasil = {};
 
         for (const tab of data.data ?? []) {
+          if (!aktif) return;
+
           try {
             hasil[tab] = await ambilBiodataDibagikan(id, tab);
           } catch (err) {
@@ -100,7 +110,7 @@ export default function DataDibagikan() {
         }
       } catch (err) {
         if (aktif) {
-          setGalat(err.message);
+          setGalat(err?.message || "Gagal memuat data permintaan.");
         }
       } finally {
         if (aktif) {
@@ -109,7 +119,12 @@ export default function DataDibagikan() {
       }
     }
 
-    muatData();
+    if (id) {
+      muatData();
+    } else {
+      setGalat("ID permintaan tidak ditemukan.");
+      setLoading(false);
+    }
 
     return () => {
       aktif = false;
@@ -117,31 +132,64 @@ export default function DataDibagikan() {
   }, [id]);
 
   async function bukaBerkas(berkasId, mode) {
+    if (!permintaan?.id || berkasLoading) return;
+
     setGalat("");
     setBerkasLoading(berkasId);
 
-    try {
-      const hasil = await ambilBerkasDibagikan(permintaan.id, berkasId);
+    let url = null;
 
-      const url = URL.createObjectURL(hasil.blob);
+    try {
+      const hasil = await ambilBerkasDibagikan(
+        permintaan.id,
+        berkasId
+      );
+
+      if (!hasil?.blob) {
+        throw new Error("Berkas tidak ditemukan atau tidak dapat dibuka.");
+      }
+
+      url = URL.createObjectURL(hasil.blob);
 
       if (mode === "lihat") {
-        window.open(url, "_blank", "noopener,noreferrer");
+        const jendela = window.open(
+          url,
+          "_blank",
+          "noopener,noreferrer"
+        );
 
-        // Keep the object URL available briefly for the new tab.
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        if (!jendela) {
+          throw new Error(
+            "Browser memblokir tab baru. Izinkan pop-up untuk melihat berkas."
+          );
+        }
+
+        // Beri waktu kepada browser untuk memuat berkas.
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 60000);
       } else {
         const tautan = document.createElement("a");
+
         tautan.href = url;
         tautan.download = hasil.nama || "berkas";
+
         document.body.appendChild(tautan);
         tautan.click();
         tautan.remove();
 
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 1000);
       }
     } catch (err) {
-      setGalat(err.message);
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+
+      setGalat(
+        err?.message || "Terjadi kesalahan saat membuka berkas."
+      );
     } finally {
       setBerkasLoading("");
     }
@@ -155,7 +203,9 @@ export default function DataDibagikan() {
         judul="Memuat data..."
         tab={false}
       >
-        <p className="text-sm text-muted">Mengambil data dari server.</p>
+        <p className="text-sm text-muted">
+          Mengambil data dari server.
+        </p>
       </KerangkaBerbagi>
     );
   }
@@ -232,7 +282,11 @@ export default function DataDibagikan() {
               <KartuRincian>
                 {typeof data === "object" && !Array.isArray(data) ? (
                   Object.entries(data).map(([key, value]) => (
-                    <BarisRincian key={key} label={formatLabel(key)} tebal>
+                    <BarisRincian
+                      key={key}
+                      label={formatLabel(key)}
+                      tebal
+                    >
                       {formatNilai(value)}
                     </BarisRincian>
                   ))
@@ -262,14 +316,20 @@ export default function DataDibagikan() {
                   className="flex flex-wrap items-center gap-4 px-6 py-4"
                 >
                   <span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-ink">
-                    <File className="size-6" aria-hidden="true" />
+                    <File
+                      className="size-6"
+                      aria-hidden="true"
+                    />
                   </span>
 
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <p className="truncate text-sm font-bold text-ink">
                       {berkasId}
                     </p>
-                    <p className="text-xs text-muted">Berkas terenkripsi</p>
+
+                    <p className="text-xs text-muted">
+                      Berkas terenkripsi
+                    </p>
                   </div>
 
                   <div className="flex shrink-0 gap-3">
@@ -279,7 +339,9 @@ export default function DataDibagikan() {
                       disabled={!!berkasLoading}
                       onClick={() => bukaBerkas(berkasId, "lihat")}
                     >
-                      {berkasLoading === berkasId ? "Memuat..." : "Lihat"}
+                      {berkasLoading === berkasId
+                        ? "Memuat..."
+                        : "Lihat"}
                     </Button>
 
                     <Button
@@ -288,7 +350,9 @@ export default function DataDibagikan() {
                       disabled={!!berkasLoading}
                       onClick={() => bukaBerkas(berkasId, "unduh")}
                     >
-                      Unduh
+                      {berkasLoading === berkasId
+                        ? "Memuat..."
+                        : "Unduh"}
                     </Button>
                   </div>
                 </li>
@@ -296,8 +360,8 @@ export default function DataDibagikan() {
             </ul>
 
             <p className="border-t border-border bg-background px-6 py-4 text-xs text-muted">
-              Berkas didekripsi saat dibuka dan hanya dapat diakses selama masa
-              berlaku.
+              Berkas didekripsi saat dibuka dan hanya dapat diakses
+              selama masa berlaku.
             </p>
           </div>
         </section>
@@ -305,3 +369,4 @@ export default function DataDibagikan() {
     </KerangkaBerbagi>
   );
 }
+
