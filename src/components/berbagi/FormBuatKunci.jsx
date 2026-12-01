@@ -1,11 +1,12 @@
 import { useState } from "react";
 import Button from "../Button";
 import InputKataSandi from "../InputKataSandi";
-import { simpanKunci } from "../../lib/berbagi";
+import { simpanKunci, unggahKunciPublik } from "../../lib/berbagi";
 import { PANJANG_SANDI_MIN, buatPasanganKunci } from "../../lib/kunciBerbagi";
 
-// Membuat pasangan kunci RSA baru dan menyimpannya dengan kunci pribadi
-// terbungkus kata sandi. Dipakai untuk kunci pertama dan saat membuat ulang.
+// Membuat pasangan kunci RSA baru, mendaftarkan kunci publiknya ke server,
+// lalu menyimpan pasangan itu di peramban dengan kunci pribadi terbungkus
+// kata sandi. Dipakai untuk kunci pertama dan saat membuat ulang.
 export default function FormBuatKunci({
   labelTombol = "Buat pasangan kunci",
   onSelesai,
@@ -27,16 +28,29 @@ export default function FormBuatKunci({
     if (Object.keys(baru).length > 0) return;
 
     setSibuk(true);
+    let kunci;
     try {
-      const kunci = await buatPasanganKunci(sandi);
-      simpanKunci(kunci);
-      onSelesai?.(kunci);
+      kunci = await buatPasanganKunci(sandi);
     } catch {
       setGalat({
         umum: "Pasangan kunci tidak dapat dibuat di peramban ini. Coba lagi.",
       });
       setSibuk(false);
+      return;
     }
+    // Simpan di peramban hanya setelah server menerima kunci publiknya, agar
+    // kunci lokal dan kunci yang dipakai pemilik data selalu sama.
+    try {
+      await unggahKunciPublik(kunci.publik);
+    } catch (err) {
+      setGalat({
+        umum: err.message || "Kunci publik gagal dikirim ke server. Coba lagi.",
+      });
+      setSibuk(false);
+      return;
+    }
+    simpanKunci(kunci);
+    onSelesai?.(kunci);
   }
 
   return (

@@ -8,18 +8,29 @@ import KerangkaBerbagi, {
   TidakTersedia,
 } from "../../components/berbagi/KerangkaBerbagi";
 import KotakCentang from "../../components/berbagi/KotakCentang";
-import { KartuRincian } from "../../components/berbagi/Rincian";
+import {
+  BarisRincian,
+  KartuRincian,
+  Kode,
+} from "../../components/berbagi/Rincian";
 
 import { daftarUlang } from "../../data/berkas";
 
 import {
+  ambilKunciPeminta,
   cariPengguna,
+  kirimPaketLewatEmail,
   muatPermintaanMasuk,
   ringkasData,
   salinTeks,
   setujuiPermintaan,
   useBerbagi,
 } from "../../lib/berbagi";
+import {
+  buatKunciBersama,
+  bungkusKunci,
+  keB64Url,
+} from "../../lib/kunciBerbagi";
 
 import { useDaftarBerkas } from "../../lib/berkas";
 import { useStatusBiodata } from "../../lib/useStatusBiodata";
@@ -105,10 +116,31 @@ function FormSetujui({ permintaan, peminta }) {
 
   const [hari, setHari] = useState("7");
   const [mode, setMode] = useState("automatic");
-  const [kodeAktivasi, setKodeAktivasi] = useState("");
+  // undefined = belum dimuat, null = peminta belum punya kunci publik.
+  const [kunciPeminta, setKunciPeminta] = useState(undefined);
+  const [galatKunci, setGalatKunci] = useState("");
+  // Hasil mode manual: kunci bersama yang terenkripsi kunci publik peminta.
+  const [paket, setPaket] = useState(null);
   const [galatData, setGalatData] = useState("");
   const [info, setInfo] = useState("");
   const [mengirim, setMengirim] = useState(false);
+  const [mengirimEmail, setMengirimEmail] = useState(false);
+
+  // Kunci publik peminta hanya dibutuhkan pada mode manual.
+  useEffect(() => {
+    if (mode !== "manual" || kunciPeminta !== undefined) return;
+    let aktif = true;
+    ambilKunciPeminta(permintaan.id)
+      .then((hasil) => aktif && setKunciPeminta(hasil))
+      .catch((err) => {
+        if (!aktif) return;
+        setKunciPeminta(null);
+        setGalatKunci(err.message || "Kunci publik peminta gagal dimuat.");
+      });
+    return () => {
+      aktif = false;
+    };
+  }, [mode, kunciPeminta, permintaan.id]);
 
   const jumlahBagianBiodata = useMemo(() => {
     if (!biodata?.status) return null;
@@ -131,14 +163,31 @@ function FormSetujui({ permintaan, peminta }) {
     );
   }
 
-  async function salinKode() {
-    const berhasil = await salinTeks(kodeAktivasi);
+  async function salinPaket() {
+    const berhasil = await salinTeks(pesanKirim);
 
     setInfo(
       berhasil
-        ? "Kode aktivasi berhasil disalin."
-        : "Gagal menyalin otomatis. Silakan salin kode secara manual.",
+        ? "Paket kunci beserta petunjuknya disalin."
+        : "Gagal menyalin otomatis. Silakan salin paket secara manual.",
     );
+  }
+
+  async function kirimEmailServer() {
+    setMengirimEmail(true);
+    setInfo("");
+    try {
+      await kirimPaketLewatEmail(
+        kunciPeminta.nama_pengguna,
+        paket.isi,
+        paket.sidik,
+      );
+      setInfo(`Paket kunci dikirim ke email ${peminta.nama}.`);
+    } catch (err) {
+      setInfo(err.message || "Paket kunci gagal dikirim lewat email.");
+    } finally {
+      setMengirimEmail(false);
+    }
   }
 
   async function setujui() {
@@ -154,31 +203,46 @@ function FormSetujui({ permintaan, peminta }) {
       return;
     }
 
+    if (mode === "manual" && !kunciPeminta) {
+      setGalatData(
+        `${peminta.nama} belum membuat pasangan kunci, jadi kunci bersama belum bisa dikirim dengan aman. Pilih aktivasi otomatis atau minta ${peminta.nama} membuat kunci di tab Kunci saya.`,
+      );
+      return;
+    }
+
     setMengirim(true);
     setGalatData("");
     setInfo("");
-    setKodeAktivasi("");
+    setPaket(null);
+
+    // Mode manual: kunci bersama dibuat di peramban pemilik, lalu dienkripsi
+    // dengan kunci publik peminta (RSA-OAEP) sebelum persetujuan dikirim.
+    // Server menerima kunci mentahnya sekali untuk membungkus kunci data,
+    // sedangkan yang keluar dari aplikasi hanya paket terenkripsi.
+    let bersama = null;
 
     try {
-      const response = await setujuiPermintaan(permintaan.id, {
+      let paketBaru = null;
+      if (mode === "manual") {
+        bersama = await buatKunciBersama();
+        paketBaru = {
+          isi: await bungkusKunci(bersama.mentah, kunciPeminta.kunci_publik),
+          sidik: bersama.sidik,
+        };
+      }
+
+      await setujuiPermintaan(permintaan.id, {
         data: cakupanTerpilih,
         berkas_ids: berkasTerpilih,
         hari: Number(hari),
         mode,
+        kunci_bersama: bersama ? keB64Url(bersama.mentah) : undefined,
       });
 
       if (mode === "manual") {
-        const kode = response?.activation_code;
-
-        if (!kode) {
-          throw new Error(
-            "Persetujuan diproses, tetapi server tidak mengembalikan kode aktivasi.",
-          );
-        }
-
-        setKodeAktivasi(kode);
+        setPaket(paketBaru);
         setInfo(
-          "Permintaan berhasil disetujui. Kirim kode aktivasi kepada peminta.",
+          "Permintaan disetujui. Kirim paket kunci kepada peminta untuk mengaktifkan akses.",
         );
       } else {
         setInfo("Permintaan disetujui dan akses langsung diaktifkan.");
@@ -187,31 +251,27 @@ function FormSetujui({ permintaan, peminta }) {
     } catch (err) {
       setGalatData(err.message || "Gagal menyetujui permintaan berbagi data.");
     } finally {
+      // Kunci mentah tidak dibutuhkan lagi di peramban pemilik.
+      bersama?.mentah.fill(0);
       setMengirim(false);
     }
   }
 
-  const pesanWhatsApp = [
-    `Halo ${peminta.nama},`,
-    "",
-    "Permintaan berbagi data SIPMABA Anda telah disetujui.",
-    "",
-    `Kode aktivasi: ${kodeAktivasi}`,
-    `ID permintaan: ${permintaan.id}`,
-    "",
-    "Silakan masuk ke SIPMABA dan masukkan kode tersebut untuk mengaktifkan akses.",
-  ].join("\n");
-
-  const pesanEmail = [
-    `Halo ${peminta.nama},`,
-    "",
-    "Permintaan berbagi data SIPMABA Anda telah disetujui.",
-    "",
-    `Kode aktivasi: ${kodeAktivasi}`,
-    `ID permintaan: ${permintaan.id}`,
-    "",
-    "Silakan masuk ke SIPMABA dan masukkan kode tersebut untuk mengaktifkan akses.",
-  ].join("\n");
+  // Isi pesan WA/email hanya paket terenkripsi; tanpa kunci pribadi peminta
+  // paket ini tidak berguna walaupun pesannya bocor.
+  const pesanKirim = paket
+    ? [
+        `Halo ${peminta.nama},`,
+        "",
+        "Permintaan berbagi data SIPMABA Anda telah disetujui.",
+        "Di bawah ini paket kunci yang terenkripsi dengan kunci publik Anda.",
+        "Buka SIPMABA > Berbagi > Permintaan saya > Masukkan kunci, lalu tempel paket ini.",
+        "",
+        `Sidik kunci: ${paket.sidik}`,
+        "",
+        paket.isi,
+      ].join("\n")
+    : "";
 
   return (
     <KerangkaBerbagi
@@ -355,13 +415,38 @@ function FormSetujui({ permintaan, peminta }) {
               <span className="font-semibold text-ink">Aktivasi manual</span>
 
               <span className="text-sm leading-6 text-muted">
-                Backend membuat kode aktivasi setelah persetujuan. Anda mengirim
-                kode tersebut kepada peminta melalui WhatsApp, email, atau
-                salin-tempel. Akses baru aktif setelah kode dimasukkan dengan
-                benar.
+                Peramban Anda membuat kunci bersama acak, lalu mengenkripsinya
+                dengan kunci publik peminta. Anda mengirim paket terenkripsi itu
+                lewat WhatsApp atau email. Akses baru aktif setelah peminta
+                membukanya dengan kunci pribadinya.
               </span>
             </span>
           </label>
+
+          {mode === "manual" && (
+            <div className="rounded-lg bg-background px-4 py-3 text-sm leading-6 text-ink">
+              {kunciPeminta === undefined && !galatKunci && (
+                <span className="text-muted">
+                  Memuat kunci publik {peminta.nama}...
+                </span>
+              )}
+              {galatKunci && <span className="text-error">{galatKunci}</span>}
+              {kunciPeminta === null && !galatKunci && (
+                <span role="alert" className="text-error">
+                  {peminta.nama} belum membuat pasangan kunci. Minta{" "}
+                  {peminta.nama} membuat kunci di tab Kunci saya, atau pilih
+                  aktivasi otomatis.
+                </span>
+              )}
+              {kunciPeminta && (
+                <span>
+                  Sidik kunci publik {peminta.nama}:{" "}
+                  <Kode>{kunciPeminta.sidik}</Kode>. Bila ragu, cocokkan
+                  dengan yang tertera di tab Kunci saya milik {peminta.nama}.
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -369,7 +454,7 @@ function FormSetujui({ permintaan, peminta }) {
       {/* 3. Tombol persetujuan */}
       {/* ------------------------------------------------------------------ */}
 
-      {!kodeAktivasi && (
+      {!paket && (
         <div className="flex flex-wrap justify-end gap-3">
           <Button to={KOTAK_MASUK} variant="secondary">
             Batal
@@ -382,75 +467,80 @@ function FormSetujui({ permintaan, peminta }) {
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* 4. Kode aktivasi untuk mode manual */}
+      {/* 3. Paket kunci untuk mode manual */}
       {/* ------------------------------------------------------------------ */}
 
-      {kodeAktivasi && (
+      {paket && (
         <section className="flex flex-col gap-4">
           <JudulSeksi
-            judul="3. Kirim kode aktivasi"
-            keterangan={`Bagikan kode berikut kepada ${peminta.nama} agar mereka dapat mengaktifkan akses.`}
+            judul="3. Kirim paket kunci"
+            keterangan={`Paket ini hanya bisa dibuka dengan kunci pribadi ${peminta.nama}. Paket tidak disimpan dan tidak dapat ditampilkan lagi setelah halaman ditutup.`}
           />
 
-          <KartuRincian>
-            <div className="flex flex-col gap-4 p-6">
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="kode-aktivasi"
-                  className="text-sm font-semibold text-ink"
-                >
-                  Kode aktivasi
-                </label>
-
+          <KartuRincian
+            tambahan={
+              <div className="flex flex-col gap-4 px-6 py-4">
                 <textarea
-                  id="kode-aktivasi"
+                  aria-label="Paket kunci terenkripsi"
                   readOnly
-                  value={kodeAktivasi}
-                  rows={3}
-                  className="w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-sm text-ink"
+                  value={paket.isi}
+                  rows={4}
+                  className="w-full resize-y rounded-lg border border-border bg-background p-3 font-mono text-xs break-all text-ink"
                 />
+
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" onClick={salinPaket}>
+                    Salin paket
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    href={`https://wa.me/?text=${encodeURIComponent(pesanKirim)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Kirim lewat WhatsApp
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    href={`mailto:?subject=${encodeURIComponent(
+                      "Paket kunci SIPMABA",
+                    )}&body=${encodeURIComponent(pesanKirim)}`}
+                  >
+                    Kirim lewat email Anda
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={kirimEmailServer}
+                    disabled={mengirimEmail}
+                  >
+                    {mengirimEmail
+                      ? "Mengirim..."
+                      : `Kirim ke email ${peminta.nama}`}
+                  </Button>
+                </div>
+
+                {info && (
+                  <p role="status" className="text-sm text-muted">
+                    {info}
+                  </p>
+                )}
               </div>
-
-              <div className="flex flex-wrap gap-3">
-                <Button type="button" onClick={salinKode}>
-                  Salin kode
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  href={`https://wa.me/?text=${encodeURIComponent(
-                    pesanWhatsApp,
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Kirim lewat WhatsApp
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="secondary"
-                  href={`mailto:?subject=${encodeURIComponent(
-                    "Kode aktivasi SIPMABA",
-                  )}&body=${encodeURIComponent(pesanEmail)}`}
-                >
-                  Kirim lewat email
-                </Button>
-              </div>
-
-              {info && (
-                <p role="status" className="text-sm text-muted">
-                  {info}
-                </p>
-              )}
-
-              <p className="text-xs leading-5 text-muted">
-                Kode aktivasi bersifat rahasia. Kirim hanya kepada peminta yang
-                dituju. Kode memiliki masa berlaku dan hanya dapat digunakan
-                untuk permintaan ini.
-              </p>
-            </div>
+            }
+            catatan="Kunci bersama mentah sudah dihapus dari peramban ini. Server hanya menyimpan hash-nya sampai peminta mengaktifkan akses."
+          >
+            <BarisRincian label="Enkripsi paket">
+              RSA-OAEP 2048 bit, SHA-256
+            </BarisRincian>
+            <BarisRincian label="Untuk kunci publik">
+              <Kode>{kunciPeminta.sidik}</Kode>
+            </BarisRincian>
+            <BarisRincian label="Sidik kunci bersama">
+              <Kode>{paket.sidik}</Kode>
+            </BarisRincian>
           </KartuRincian>
 
           <div className="flex justify-end">

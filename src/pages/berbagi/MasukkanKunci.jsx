@@ -9,9 +9,8 @@ import KerangkaBerbagi, {
   TidakTersedia,
 } from "../../components/berbagi/KerangkaBerbagi";
 import {
-  cariPengguna,
-  pasangKunci,
-  siapkanPaketContoh,
+  aktifkanBerbagi,
+  muatPermintaanKeluar,
   useBerbagi,
 } from "../../lib/berbagi";
 import {
@@ -19,6 +18,7 @@ import {
   ambilPaket,
   bukaKunciPribadi,
   bukaPaket,
+  keB64Url,
 } from "../../lib/kunciBerbagi";
 
 const PERMINTAAN = "/berbagi/permintaan";
@@ -127,11 +127,6 @@ function FormKunci({ permintaan, pemilik }) {
   const [info, setInfo] = useState("");
   const [sibuk, setSibuk] = useState(false);
 
-  // Tanpa server berbagi, paket dari pemilik disiapkan di peramban ini.
-  useEffect(() => {
-    if (kunci) siapkanPaketContoh(permintaan.id).catch(() => {});
-  }, [kunci, permintaan.id]);
-
   function isiPaket(isi, keterangan) {
     setTeks(isi);
     setInfo(keterangan);
@@ -178,22 +173,29 @@ function FormKunci({ permintaan, pemilik }) {
         }
         throw err;
       }
-      // Kunci bersama hanya dipakai untuk memeriksa sidiknya di sini; nanti
-      // server memakainya untuk membuka data yang dibagikan.
-      const { sidik } = await bukaPaket(teks, pribadi);
-      if (permintaan.sidik_kunci && sidik !== permintaan.sidik_kunci) {
-        throw new GalatKunci(
-          `Paket terbuka, tetapi sidik kuncinya (${sidik}) tidak cocok dengan permintaan ini. Minta ${pemilik.nama} mengirim ulang paket.`,
-        );
+      // Paket dibuka di peramban ini. Kunci bersama hasilnya dikirim ke
+      // server sekali untuk memindahkan kunci data ke kunci pengguna Anda,
+      // lalu dihapus dari memori.
+      const { mentah } = await bukaPaket(teks, pribadi);
+      try {
+        await aktifkanBerbagi(permintaan.id, keB64Url(mentah));
+      } catch (err) {
+        if (err.status === 400) {
+          throw new GalatKunci(
+            `Paket terbuka, tetapi kuncinya bukan untuk permintaan ini. Minta ${pemilik.nama} mengirim ulang paket.`,
+          );
+        }
+        throw err;
+      } finally {
+        mentah.fill(0);
       }
-      pasangKunci(permintaan.id);
       navigate(`${PERMINTAAN}/${permintaan.id}/data`, { replace: true });
     } catch (err) {
       setGalat({
         paket:
           err instanceof GalatKunci
             ? err.message
-            : "Kunci tidak dapat dibuka. Coba lagi.",
+            : err.message || "Kunci tidak dapat dibuka. Coba lagi.",
       });
     } finally {
       setSibuk(false);
@@ -205,7 +207,7 @@ function FormKunci({ permintaan, pemilik }) {
       <section className="flex flex-col gap-4">
         <JudulSeksi
           judul="Buat pasangan kunci dulu"
-          keterangan={`Anda belum punya pasangan kunci. ${pemilik.nama} membutuhkan kunci publik Anda untuk mengenkripsi paket kunci.`}
+          keterangan={`Pasangan kunci tidak ditemukan di peramban ini. Paket dari ${pemilik.nama} dienkripsi untuk kunci publik yang terdaftar saat persetujuan, jadi hanya kunci pribadi pasangannya yang bisa membukanya. Bila kunci itu hilang, buat kunci baru lalu minta ${pemilik.nama} menyetujui ulang.`}
         />
         <div className="rounded-xl border border-border bg-surface p-6 shadow-card">
           <FormBuatKunci />
@@ -221,23 +223,6 @@ function FormKunci({ permintaan, pemilik }) {
           judul="Paket kunci"
           keterangan={`Kunci ini hanya berlaku untuk data milik ${pemilik.nama} yang disetujui.`}
         />
-        {permintaan.paket_contoh && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-border px-4 py-3">
-            <p className="min-w-0 flex-1 text-xs text-muted">
-              Mode contoh: server berbagi belum tersambung, jadi paket dari{" "}
-              {pemilik.nama} dibuat di peramban ini untuk kunci publik Anda.
-            </p>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() =>
-                isiPaket(permintaan.paket_contoh, "Paket contoh ditempel.")
-              }
-            >
-              Tempel paket contoh
-            </Button>
-          </div>
-        )}
         <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
           <div className="flex flex-col gap-6 p-6">
             <div className="flex flex-col gap-2">
@@ -279,9 +264,8 @@ function FormKunci({ permintaan, pemilik }) {
             />
           </div>
           <p className="border-t border-border bg-background px-6 py-4 text-xs text-muted">
-            {permintaan.sidik_kunci
-              ? `Sidik kunci pengirim: ${permintaan.sidik_kunci}. Cocokkan dengan yang disampaikan ${pemilik.nama} sebelum membuka.`
-              : `Cocokkan sidik kunci dengan yang disampaikan ${pemilik.nama} sebelum membuka.`}
+            Paket dienkripsi RSA-OAEP dengan kunci publik Anda dan dibuka di
+            peramban ini. Kunci pribadi tidak pernah dikirim ke server.
           </p>
         </div>
       </section>
@@ -300,22 +284,54 @@ function FormKunci({ permintaan, pemilik }) {
 
 export default function MasukkanKunci() {
   const { id } = useParams();
-  const { pengguna, keluar, kunciDimuat } = useBerbagi();
-  const permintaan = keluar.find((p) => p.id === id);
-  // Status dibaca sekali saat halaman dibuka, supaya formulir tidak hilang
-  // sesaat ketika kunci terpasang tepat sebelum pindah halaman.
-  const [disetujui] = useState(permintaan?.status === "disetujui");
+  const { keluar, kunciDimuat } = useBerbagi();
+  const [memuat, setMemuat] = useState(true);
+  const [galat, setGalat] = useState("");
 
-  if (!disetujui) {
+  // Muat ulang dari server agar status menunggu aktivasi selalu terbaru,
+  // juga bila halaman dibuka langsung dari tautan.
+  useEffect(() => {
+    let aktif = true;
+    muatPermintaanKeluar()
+      .catch((err) => {
+        if (aktif) setGalat(err.message || "Gagal memuat permintaan.");
+      })
+      .finally(() => {
+        if (aktif) setMemuat(false);
+      });
+    return () => {
+      aktif = false;
+    };
+  }, []);
+
+  const permintaan = keluar.find((p) => p.id === id);
+
+  if (memuat) {
     return (
       <KerangkaBerbagi
         sapaan="Permintaan saya"
-      sapaanKe={PERMINTAAN}
+        sapaanKe={PERMINTAAN}
+        judul="Memuat permintaan..."
+        tab={false}
+      >
+        <p className="text-sm text-muted">Mengambil status permintaan...</p>
+      </KerangkaBerbagi>
+    );
+  }
+
+  if (galat || permintaan?.status !== "menunggu_aktivasi") {
+    return (
+      <KerangkaBerbagi
+        sapaan="Permintaan saya"
+        sapaanKe={PERMINTAAN}
         judul="Kunci tidak dapat dimasukkan"
         tab={false}
       >
         <TidakTersedia
-          pesan="Permintaan ini tidak ditemukan, belum disetujui pemilik, atau kuncinya sudah terpasang."
+          pesan={
+            galat ||
+            "Permintaan ini tidak ditemukan, belum disetujui pemilik, atau aksesnya sudah aktif."
+          }
           kembali={PERMINTAAN}
           labelKembali="Kembali ke Permintaan saya"
         />
@@ -323,7 +339,7 @@ export default function MasukkanKunci() {
     );
   }
 
-  const pemilik = cariPengguna(pengguna, permintaan.pemilik);
+  const pemilik = { nama: permintaan.pemilik_nama || "Pemilik data" };
   return (
     <KerangkaBerbagi
       sapaan="Permintaan saya"

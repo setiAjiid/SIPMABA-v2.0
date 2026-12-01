@@ -25,7 +25,7 @@ function statusEfektif(p) {
 
 function keteranganWaktu(p) {
   switch (statusEfektif(p)) {
-    case "disetujui":
+    case "menunggu_aktivasi":
       return "Disetujui · Menunggu aktivasi";
 
     case "aktif":
@@ -55,14 +55,14 @@ function Aksi({
   onAjukanUlang,
 }) {
   switch (statusEfektif(p)) {
-    case "disetujui":
+    case "menunggu_aktivasi":
       return (
         <>
           <Lencana varian="tindakan">
-            Menunggu kode aktivasi
+            Menunggu paket kunci
           </Lencana>
           <Button to={`/berbagi/permintaan/${p.id}/kunci`}>
-            Masukkan kode
+            Masukkan kunci
           </Button>
         </>
       );
@@ -181,7 +181,7 @@ export default function PermintaanSaya() {
   return (
     <KerangkaBerbagi
       judul="Permintaan saya"
-      keterangan="Pantau permintaan akses yang Anda ajukan. Jika pemilik memilih aktivasi otomatis, data langsung dapat dilihat; jika manual, masukkan kode aktivasi dari pemilik."
+      keterangan="Pantau permintaan akses yang Anda ajukan. Jika pemilik memilih aktivasi otomatis, data langsung dapat dilihat; jika manual, buka paket kunci dari pemilik dengan kunci pribadi Anda."
     >
       <section className="flex flex-col gap-4">
         <JudulSeksi
@@ -193,7 +193,7 @@ export default function PermintaanSaya() {
           }
         />
 
-        <KartuDaftar catatan="Untuk persetujuan dengan aktivasi manual, pemilik akan mengirimkan kode aktivasi lewat WhatsApp atau email untuk mengaktifkan akses.">
+        <KartuDaftar catatan="Untuk aktivasi manual, pemilik mengirim paket kunci terenkripsi lewat WhatsApp atau email. Buat pasangan kunci di tab Kunci saya sebelum pemilik menyetujui, karena paket dienkripsi dengan kunci publik Anda.">
           {memuat && (
             <BarisKosong>
               Memuat daftar permintaan...

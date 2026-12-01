@@ -1,11 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { ambilNama } from "./api";
 import {
-  buatKunciBersama,
-  buatPasanganKunci,
-  bungkusKunci,
-} from "./kunciBerbagi";
-import {
   pengguna as penggunaAwal,
   permintaanKeluar,
   permintaanMasuk,
@@ -244,11 +239,15 @@ export async function cabutAkses(id) {
   });
 }
 
+// Pada mode manual, `kunci_bersama` adalah kunci AES-256 (base64url) yang
+// dibuat pemilik di peramban ini. Daftar tidak dimuat ulang di sini agar
+// halaman persetujuan tetap bisa menampilkan paket kunci; Kotak masuk
+// memuat ulang sendiri saat dibuka.
 export async function setujuiPermintaan(
   id,
-  { data = [], berkas_ids = [], hari, mode, pesan = "" },
+  { data = [], berkas_ids = [], hari, mode, pesan = "", kunci_bersama },
 ) {
-  const response = await panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
+  return panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
     method: "POST",
     body: {
       setuju: true,
@@ -257,38 +256,25 @@ export async function setujuiPermintaan(
       durasi_hari: Number(hari),
       pesan,
       mode, // "automatic" | "manual"
+      kunci_bersama,
     },
   });
-
-  // Reload from backend so the UI reflects its actual status.
-  await muatPermintaanMasuk();
-
-  return response;
 }
 
-export async function aktifkanBerbagi(id, kode) {
-  const response = await panggil(
-    `/berbagi/${encodeURIComponent(id)}/aktifkan`,
-    {
-      method: "POST",
-      body: { kode: kode.trim() },
-    },
-  );
+// Server meneruskan paket ke email peminta. Paket sudah terenkripsi kunci
+// publik peminta, jadi server dan penyedia email hanya melihat ciphertext.
+export const kirimPaketLewatEmail = (namaPenggunaPenerima, paket, sidik) =>
+  panggil("/berbagi/kirim-kunci", {
+    method: "POST",
+    body: { nama_pengguna_penerima: namaPenggunaPenerima, paket, sidik },
+  });
 
-  await muatPermintaanKeluar();
-  return response;
-}
-
-const ubahKeluar = (id, perubahan) =>
-  ubah((k) => ({
-    keluar: k.keluar.map((p) => (p.id === id ? { ...p, ...perubahan } : p)),
-  }));
-
-export const pasangKunci = (id) =>
-  ubahKeluar(id, {
-    status: "aktif",
-    waktu_kunci_dipasang: new Date().toISOString(),
-    paket_contoh: undefined,
+// `kode` adalah kunci bersama (base64url) hasil membuka paket RSA-OAEP.
+// Daftar tidak dimuat ulang di sini; halaman tujuan memuat datanya sendiri.
+export const aktifkanBerbagi = (id, kode) =>
+  panggil(`/berbagi/${encodeURIComponent(id)}/aktifkan`, {
+    method: "POST",
+    body: { kode },
   });
 
 // --- Pasangan kunci pengguna ini -------------------------------------------
@@ -318,52 +304,35 @@ export function simpanKunci(kunci) {
   ubah(() => ({ kunci, kunciDimuat: true }));
 }
 
-// --- Simulasi pihak lain ----------------------------------------------------
-// Selama server berbagi belum ada, kunci publik pengguna lain dan paket yang
-// "dikirim" pemilik data dibuat di peramban ini dengan kriptografi sungguhan.
+// --- Kunci publik di server ---------------------------------------------------
+// Server hanya menyimpan kunci publik. Pemilik data mengambil kunci publik
+// peminta untuk mengenkripsi kunci bersama sebelum dikirim lewat WA/email.
 
-const kunciContoh = new Map();
+export const unggahKunciPublik = (publik) =>
+  panggil("/berbagi/kunci-publik", {
+    method: "PUT",
+    body: { kunci_publik: publik },
+  });
 
-export function kunciPenggunaContoh(namaPengguna) {
-  if (!kunciContoh.has(namaPengguna)) {
-    kunciContoh.set(
-      namaPengguna,
-      buatPasanganKunci(crypto.randomUUID()).then(({ publik, sidik }) => ({
-        publik,
-        sidik,
-      })),
-    );
+// null bila pengguna ini belum mendaftarkan kunci publik.
+export async function ambilKunciPublikSaya() {
+  try {
+    return await panggil("/berbagi/kunci-publik");
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
   }
-  return kunciContoh.get(namaPengguna);
 }
 
-const paketDisiapkan = new Map();
-
-// Membuat paket kunci dari pemilik untuk permintaan yang sudah disetujui,
-// dibungkus dengan kunci publik pengguna ini yang sekarang.
-export function siapkanPaketContoh(id) {
-  const { keluar, kunci } = keadaan;
-  const p = keluar.find((x) => x.id === id);
-  if (!p || p.status !== "disetujui" || !kunci) return Promise.resolve();
-  if (p.paket_contoh && p.sidik_penerima === kunci.sidik)
-    return Promise.resolve();
-
-  const tanda = `${id}:${kunci.sidik}`;
-  if (!paketDisiapkan.has(tanda)) {
-    paketDisiapkan.set(
-      tanda,
-      (async () => {
-        const bersama = await buatKunciBersama();
-        const paket = await bungkusKunci(bersama.mentah, kunci.publik);
-        ubahKeluar(id, {
-          sidik_kunci: bersama.sidik,
-          paket_contoh: paket,
-          sidik_penerima: kunci.sidik,
-        });
-      })().finally(() => paketDisiapkan.delete(tanda)),
-    );
+// Hanya pemilik data permintaan ini yang boleh mengambilnya. null bila
+// peminta belum punya kunci publik.
+export async function ambilKunciPeminta(id) {
+  try {
+    return await panggil(`/berbagi/${encodeURIComponent(id)}/kunci-peminta`);
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
   }
-  return paketDisiapkan.get(tanda);
 }
 
 export const jumlahMenunggu = (masuk) =>
