@@ -68,27 +68,10 @@ export async function unduhDokumen(dokumen, algoritma = "AES", lapor) {
   tautan.remove();
 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-  // PDF ditandatangani server saat diunggah, jadi tanda tangannya dicek juga.
-  if (nama.toLowerCase().endsWith(".pdf")) {
-    try {
-      const hasil = await verifikasiDokumen(dokumen.id);
-      if (!hasil.valid) {
-        alert(`Tanda tangan tidak valid: ${hasil.pesan}`);
-      } else if (!hasil.utuh) {
-        alert(
-          `Tanda tangan oleh ${hasil.penanda_tangan} valid, tetapi ${hasil.pesan}.`,
-        );
-      } else {
-        alert(`Tanda tangan valid, ditandatangani oleh ${hasil.penanda_tangan}.`);
-      }
-    } catch (err) {
-      console.error("Gagal memeriksa tanda tangan:", err);
-    }
-  }
 }
 
-// Memeriksa tanda tangan digital PDF di server.
+// Memeriksa tanda tangan digital PDF di server. PDF ditandatangani server
+// dengan kunci pemiliknya saat unggahan selesai.
 export function verifikasiDokumen(id) {
   return panggil(`/documents/${id}/verify`);
 }

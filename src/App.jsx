@@ -9,6 +9,7 @@ import Beranda from "./pages/Beranda";
 import Biodata from "./pages/Biodata";
 import Berkas from "./pages/Berkas";
 import Analisis from "./pages/Analisis";
+import TandaTangan from "./pages/TandaTangan";
 import CariPengguna from "./pages/berbagi/CariPengguna";
 import DataDibagikan from "./pages/berbagi/DataDibagikan";
 import KotakMasuk from "./pages/berbagi/KotakMasuk";
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="/biodata" element={<Biodata />} />
         <Route path="/berkas" element={<Berkas />} />
         <Route path="/analisis" element={<Analisis />} />
+        <Route path="/tanda-tangan" element={<TandaTangan />} />
         <Route path="/berbagi" element={<CariPengguna />} />
         <Route path="/berbagi/permintaan" element={<PermintaanSaya />} />
         <Route path="/berbagi/kotak-masuk" element={<KotakMasuk />} />

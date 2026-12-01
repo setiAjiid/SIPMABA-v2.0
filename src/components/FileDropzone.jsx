@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { Upload, X } from "lucide-react";
 import { ALGORITMA, formatUkuran } from "../lib/berkas";
+import { adalahPdf } from "../lib/tandaTangan";
+import HasilVerifikasi from "./HasilVerifikasi";
 
 const latar = {
   AES: "bg-algorithm-aes",
@@ -14,6 +16,8 @@ const latar = {
 // tombol unduh dengan pilihan algoritma. onCiphertext(berkas, algoritma)
 // opsional, mengembalikan ciphertext base64 untuk ditampilkan, atau
 // { isi, keterangan } untuk berkas yang disimpan per potongan.
+// onVerifikasi(berkas) opsional, untuk PDF: mengembalikan hasil verifikasi
+// tanda tangan digital dari server.
 export default function FileDropzone({
   label,
   hint,
@@ -28,6 +32,7 @@ export default function FileDropzone({
   onHapus,
   onUnduh,
   onCiphertext,
+  onVerifikasi,
   tidakTersedia,
   menyimpan = false,
 }) {
@@ -38,6 +43,7 @@ export default function FileDropzone({
   const [progres, setProgres] = useState("");
   const [algoritma, setAlgoritma] = useState("AES");
   const [ciphertext, setCiphertext] = useState(null);
+  const [verifikasi, setVerifikasi] = useState(null);
   const banyak = jumlah > 1;
 
   async function pilih(daftar) {
@@ -194,9 +200,9 @@ export default function FileDropzone({
             {terunggah.map((b) => (
               <li
                 key={b.id}
-                className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink"
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink"
               >
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-[10rem] flex-1 truncate">
                   {b.nama_asli} ({formatUkuran(b.ukuran_byte)})
                   {b.status === "mengunggah" && (
                     <span className="text-error"> belum selesai</span>
@@ -259,6 +265,24 @@ export default function FileDropzone({
                         Ciphertext
                       </button>
                     )}
+                    {onVerifikasi && adalahPdf(b.nama_asli) && (
+                      <button
+                        type="button"
+                        disabled={sibuk || menyimpan}
+                        onClick={() =>
+                          verifikasi?.id === b.id
+                            ? setVerifikasi(null)
+                            : jalankan(async () => {
+                                setProgres("Memeriksa tanda tangan...");
+                                const hasil = await onVerifikasi(b);
+                                setVerifikasi({ id: b.id, hasil });
+                              })
+                        }
+                        className="h-7 rounded border border-border px-2 font-semibold text-brand disabled:opacity-60"
+                      >
+                        Periksa tanda tangan
+                      </button>
+                    )}
                   </span>
                 )}
                 <button
@@ -273,6 +297,9 @@ export default function FileDropzone({
               </li>
             ))}
           </ul>
+        )}
+        {verifikasi && terunggah.some((b) => b.id === verifikasi.id) && (
+          <HasilVerifikasi hasil={verifikasi.hasil} />
         )}
         {ciphertext && terunggah.some((b) => b.id === ciphertext.id) && (
           <div className="flex flex-col gap-1">

@@ -8,6 +8,7 @@ import { JudulSeksi } from "../../components/berbagi/DaftarPengguna";
 import KerangkaBerbagi, {
   TidakTersedia,
 } from "../../components/berbagi/KerangkaBerbagi";
+import HasilVerifikasi from "../../components/HasilVerifikasi";
 import Lencana from "../../components/berbagi/Lencana";
 import {
   BarisRincian,
@@ -18,9 +19,11 @@ import {
   aksesBerlaku,
   ambilBerkasDibagikan,
   ambilBiodataDibagikan,
+  ambilInfoBerkasDibagikan,
   formatTanggal,
   muatDetailPermintaan,
 } from "../../lib/berbagi";
+import { adalahPdf, verifikasiDokumenBerbagi } from "../../lib/tandaTangan";
 
 const PERMINTAAN = "/berbagi/permintaan";
 
@@ -71,6 +74,10 @@ export default function DataDibagikan() {
   const [loading, setLoading] = useState(true);
   const [galat, setGalat] = useState("");
   const [berkasLoading, setBerkasLoading] = useState("");
+  // Nama dan jenis tiap berkas, untuk menampilkan nama dan mengenali PDF.
+  const [infoBerkas, setInfoBerkas] = useState({});
+  // Hasil verifikasi tanda tangan per berkas: { hasil } atau { galat }.
+  const [verifikasi, setVerifikasi] = useState({});
 
   useEffect(() => {
     let aktif = true;
@@ -126,6 +133,48 @@ export default function DataDibagikan() {
       aktif = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!aksesBerlaku(permintaan)) return;
+    let aktif = true;
+    Promise.all(
+      (permintaan.berkas_disetujui ?? []).map((berkasId) =>
+        ambilInfoBerkasDibagikan(permintaan.id, berkasId)
+          .then((info) => [berkasId, info])
+          .catch(() => [berkasId, null]),
+      ),
+    ).then((pasangan) => {
+      if (aktif) setInfoBerkas(Object.fromEntries(pasangan));
+    });
+    return () => {
+      aktif = false;
+    };
+  }, [permintaan]);
+
+  // Verifikator memeriksa bahwa PDF ditandatangani pemiliknya dan belum
+  // berubah sejak ditandatangani.
+  async function periksaTandaTangan(berkasId) {
+    if (verifikasi[berkasId]) {
+      setVerifikasi((v) => {
+        const sisa = { ...v };
+        delete sisa[berkasId];
+        return sisa;
+      });
+      return;
+    }
+    setBerkasLoading(berkasId);
+    try {
+      const hasil = await verifikasiDokumenBerbagi(permintaan.id, berkasId);
+      setVerifikasi((v) => ({ ...v, [berkasId]: { hasil } }));
+    } catch (err) {
+      setVerifikasi((v) => ({
+        ...v,
+        [berkasId]: { galat: err?.message || "Tanda tangan gagal diperiksa." },
+      }));
+    } finally {
+      setBerkasLoading("");
+    }
+  }
 
   async function bukaBerkas(berkasId, mode) {
     if (!permintaan?.id || berkasLoading) return;
@@ -320,7 +369,7 @@ export default function DataDibagikan() {
 
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <p className="truncate text-sm font-bold text-ink">
-                      {berkasId}
+                      {infoBerkas[berkasId]?.nama_asli ?? berkasId}
                     </p>
 
                     <p className="text-xs text-muted">
@@ -328,7 +377,17 @@ export default function DataDibagikan() {
                     </p>
                   </div>
 
-                  <div className="flex shrink-0 gap-3">
+                  <div className="flex shrink-0 flex-wrap gap-3">
+                    {adalahPdf(infoBerkas[berkasId]?.nama_asli) && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={!!berkasLoading}
+                        onClick={() => periksaTandaTangan(berkasId)}
+                      >
+                        Periksa tanda tangan
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="secondary"
@@ -351,6 +410,18 @@ export default function DataDibagikan() {
                         : "Unduh"}
                     </Button>
                   </div>
+
+                  {verifikasi[berkasId] && (
+                    <div className="w-full">
+                      {verifikasi[berkasId].hasil ? (
+                        <HasilVerifikasi hasil={verifikasi[berkasId].hasil} />
+                      ) : (
+                        <p role="alert" className="text-xs text-error">
+                          {verifikasi[berkasId].galat}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

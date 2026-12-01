@@ -8,6 +8,7 @@ const menu = [
   { to: "/berkas", label: "Berkas" },
   { to: "/analisis", label: "Analisis" },
   { to: "/berbagi", label: "Berbagi" },
+  { to: "/tanda-tangan", label: "Tanda tangan" },
 ];
 
 export default function AppLayout() {
