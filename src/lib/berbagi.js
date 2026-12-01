@@ -239,13 +239,13 @@ export async function cabutAkses(id) {
   });
 }
 
-// Pada mode manual, `kunci_bersama` adalah kunci AES-256 (base64url) yang
+// `kunci_bersama` adalah kunci AES-256 (base64url) yang
 // dibuat pemilik di peramban ini. Daftar tidak dimuat ulang di sini agar
 // halaman persetujuan tetap bisa menampilkan paket kunci; Kotak masuk
 // memuat ulang sendiri saat dibuka.
 export async function setujuiPermintaan(
   id,
-  { data = [], berkas_ids = [], hari, mode, pesan = "", kunci_bersama },
+  { data = [], berkas_ids = [], hari, pesan = "", kunci_bersama },
 ) {
   return panggil(`/berbagi/${encodeURIComponent(id)}/jawab`, {
     method: "POST",
@@ -255,7 +255,7 @@ export async function setujuiPermintaan(
       berkas_ids,
       durasi_hari: Number(hari),
       pesan,
-      mode, // "automatic" | "manual"
+      mode: "manual",
       kunci_bersama,
     },
   });

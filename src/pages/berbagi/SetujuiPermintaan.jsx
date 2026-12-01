@@ -115,20 +115,18 @@ function FormSetujui({ permintaan, peminta }) {
   }, [daftarBerkasTersedia]);
 
   const [hari, setHari] = useState("7");
-  const [mode, setMode] = useState("automatic");
   // undefined = belum dimuat, null = peminta belum punya kunci publik.
   const [kunciPeminta, setKunciPeminta] = useState(undefined);
   const [galatKunci, setGalatKunci] = useState("");
-  // Hasil mode manual: kunci bersama yang terenkripsi kunci publik peminta.
+  // Hasil persetujuan: kunci bersama yang terenkripsi kunci publik peminta.
   const [paket, setPaket] = useState(null);
   const [galatData, setGalatData] = useState("");
   const [info, setInfo] = useState("");
   const [mengirim, setMengirim] = useState(false);
   const [mengirimEmail, setMengirimEmail] = useState(false);
 
-  // Kunci publik peminta hanya dibutuhkan pada mode manual.
+  // Kunci publik peminta dibutuhkan untuk mengenkripsi kunci bersama.
   useEffect(() => {
-    if (mode !== "manual" || kunciPeminta !== undefined) return;
     let aktif = true;
     ambilKunciPeminta(permintaan.id)
       .then((hasil) => aktif && setKunciPeminta(hasil))
@@ -140,7 +138,7 @@ function FormSetujui({ permintaan, peminta }) {
     return () => {
       aktif = false;
     };
-  }, [mode, kunciPeminta, permintaan.id]);
+  }, [permintaan.id]);
 
   const jumlahBagianBiodata = useMemo(() => {
     if (!biodata?.status) return null;
@@ -198,14 +196,9 @@ function FormSetujui({ permintaan, peminta }) {
       return;
     }
 
-    if (!["automatic", "manual"].includes(mode)) {
-      setGalatData("Pilih metode aktivasi yang valid.");
-      return;
-    }
-
-    if (mode === "manual" && !kunciPeminta) {
+    if (!kunciPeminta) {
       setGalatData(
-        `${peminta.nama} belum membuat pasangan kunci, jadi kunci bersama belum bisa dikirim dengan aman. Pilih aktivasi otomatis atau minta ${peminta.nama} membuat kunci di tab Kunci saya.`,
+        `${peminta.nama} belum membuat pasangan kunci, jadi kunci bersama belum bisa dikirim dengan aman. Minta ${peminta.nama} membuat kunci di tab Kunci saya, lalu buka lagi halaman ini.`,
       );
       return;
     }
@@ -215,39 +208,30 @@ function FormSetujui({ permintaan, peminta }) {
     setInfo("");
     setPaket(null);
 
-    // Mode manual: kunci bersama dibuat di peramban pemilik, lalu dienkripsi
-    // dengan kunci publik peminta (RSA-OAEP) sebelum persetujuan dikirim.
-    // Server menerima kunci mentahnya sekali untuk membungkus kunci data,
-    // sedangkan yang keluar dari aplikasi hanya paket terenkripsi.
+    // Kunci bersama dibuat di peramban pemilik, lalu dienkripsi dengan kunci
+    // publik peminta (RSA-OAEP) sebelum persetujuan dikirim. Server menerima
+    // kunci mentahnya sekali untuk membungkus kunci data, sedangkan yang
+    // keluar dari aplikasi hanya paket terenkripsi.
     let bersama = null;
 
     try {
-      let paketBaru = null;
-      if (mode === "manual") {
-        bersama = await buatKunciBersama();
-        paketBaru = {
-          isi: await bungkusKunci(bersama.mentah, kunciPeminta.kunci_publik),
-          sidik: bersama.sidik,
-        };
-      }
+      bersama = await buatKunciBersama();
+      const paketBaru = {
+        isi: await bungkusKunci(bersama.mentah, kunciPeminta.kunci_publik),
+        sidik: bersama.sidik,
+      };
 
       await setujuiPermintaan(permintaan.id, {
         data: cakupanTerpilih,
         berkas_ids: berkasTerpilih,
         hari: Number(hari),
-        mode,
-        kunci_bersama: bersama ? keB64Url(bersama.mentah) : undefined,
+        kunci_bersama: keB64Url(bersama.mentah),
       });
 
-      if (mode === "manual") {
-        setPaket(paketBaru);
-        setInfo(
-          "Permintaan disetujui. Kirim paket kunci kepada peminta untuk mengaktifkan akses.",
-        );
-      } else {
-        setInfo("Permintaan disetujui dan akses langsung diaktifkan.");
-        navigate(KOTAK_MASUK);
-      }
+      setPaket(paketBaru);
+      setInfo(
+        "Permintaan disetujui. Kirim paket kunci kepada peminta untuk mengaktifkan akses.",
+      );
     } catch (err) {
       setGalatData(err.message || "Gagal menyetujui permintaan berbagi data.");
     } finally {
@@ -278,7 +262,7 @@ function FormSetujui({ permintaan, peminta }) {
       sapaan="Kotak masuk"
       sapaanKe={KOTAK_MASUK}
       judul={`Setujui permintaan ${peminta.nama}`}
-      keterangan="Pilih cakupan data diri dan/atau dokumen individual yang akan dibagikan, tentukan masa berlaku akses, lalu pilih metode aktivasi."
+      keterangan="Pilih cakupan data diri dan/atau dokumen individual yang akan dibagikan dan masa berlaku akses. Setelah disetujui, Anda mengirim paket kunci terenkripsi kepada peminta."
       tab={false}
     >
       {/* ------------------------------------------------------------------ */}
@@ -368,84 +352,35 @@ function FormSetujui({ permintaan, peminta }) {
       </section>
 
       {/* ------------------------------------------------------------------ */}
-      {/* 2. Pilih metode aktivasi */}
+      {/* 2. Kunci publik peminta */}
       {/* ------------------------------------------------------------------ */}
 
       <section className="flex flex-col gap-4">
         <JudulSeksi
-          judul="2. Pilih metode aktivasi"
-          keterangan="Tentukan apakah akses langsung aktif atau harus diaktifkan menggunakan kode."
+          judul="2. Kunci publik peminta"
+          keterangan="Peramban Anda membuat kunci bersama acak lalu mengenkripsinya dengan kunci publik peminta. Akses baru aktif setelah peminta membuka paket itu dengan kunci pribadinya."
         />
 
-        <div className="flex flex-col gap-5 rounded-xl border border-border bg-surface p-6 shadow-card">
-          <label className="flex cursor-pointer items-start gap-3">
-            <input
-              type="radio"
-              name="mode-aktivasi"
-              value="automatic"
-              checked={mode === "automatic"}
-              onChange={() => setMode("automatic")}
-              className="mt-1"
-            />
-
-            <span className="flex flex-col gap-1">
-              <span className="font-semibold text-ink">Aktivasi otomatis</span>
-
-              <span className="text-sm leading-6 text-muted">
-                Setelah Anda menyetujui permintaan, backend langsung
-                mengaktifkan akses peminta. Peminta tidak perlu memasukkan kode
-                aktivasi.
-              </span>
+        <div className="rounded-xl border border-border bg-surface p-6 text-sm leading-6 text-ink shadow-card">
+          {kunciPeminta === undefined && !galatKunci && (
+            <span className="text-muted">
+              Memuat kunci publik {peminta.nama}...
             </span>
-          </label>
-
-          <div className="border-t border-border" />
-
-          <label className="flex cursor-pointer items-start gap-3">
-            <input
-              type="radio"
-              name="mode-aktivasi"
-              value="manual"
-              checked={mode === "manual"}
-              onChange={() => setMode("manual")}
-              className="mt-1"
-            />
-
-            <span className="flex flex-col gap-1">
-              <span className="font-semibold text-ink">Aktivasi manual</span>
-
-              <span className="text-sm leading-6 text-muted">
-                Peramban Anda membuat kunci bersama acak, lalu mengenkripsinya
-                dengan kunci publik peminta. Anda mengirim paket terenkripsi itu
-                lewat WhatsApp atau email. Akses baru aktif setelah peminta
-                membukanya dengan kunci pribadinya.
-              </span>
+          )}
+          {galatKunci && <span className="text-error">{galatKunci}</span>}
+          {kunciPeminta === null && !galatKunci && (
+            <span role="alert" className="text-error">
+              {peminta.nama} belum membuat pasangan kunci, jadi permintaan ini
+              belum bisa disetujui. Minta {peminta.nama} membuat kunci di tab
+              Kunci saya.
             </span>
-          </label>
-
-          {mode === "manual" && (
-            <div className="rounded-lg bg-background px-4 py-3 text-sm leading-6 text-ink">
-              {kunciPeminta === undefined && !galatKunci && (
-                <span className="text-muted">
-                  Memuat kunci publik {peminta.nama}...
-                </span>
-              )}
-              {galatKunci && <span className="text-error">{galatKunci}</span>}
-              {kunciPeminta === null && !galatKunci && (
-                <span role="alert" className="text-error">
-                  {peminta.nama} belum membuat pasangan kunci. Minta{" "}
-                  {peminta.nama} membuat kunci di tab Kunci saya, atau pilih
-                  aktivasi otomatis.
-                </span>
-              )}
-              {kunciPeminta && (
-                <span>
-                  Sidik kunci publik {peminta.nama}:{" "}
-                  <Kode>{kunciPeminta.sidik}</Kode>. Bila ragu, cocokkan
-                  dengan yang tertera di tab Kunci saya milik {peminta.nama}.
-                </span>
-              )}
-            </div>
+          )}
+          {kunciPeminta && (
+            <span>
+              Sidik kunci publik {peminta.nama}:{" "}
+              <Kode>{kunciPeminta.sidik}</Kode>. Bila ragu, cocokkan dengan yang
+              tertera di tab Kunci saya milik {peminta.nama} sebelum menyetujui.
+            </span>
           )}
         </div>
       </section>
@@ -467,7 +402,7 @@ function FormSetujui({ permintaan, peminta }) {
       )}
 
       {/* ------------------------------------------------------------------ */}
-      {/* 3. Paket kunci untuk mode manual */}
+      {/* 3. Paket kunci untuk peminta */}
       {/* ------------------------------------------------------------------ */}
 
       {paket && (

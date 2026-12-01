@@ -181,7 +181,7 @@ export default function PermintaanSaya() {
   return (
     <KerangkaBerbagi
       judul="Permintaan saya"
-      keterangan="Pantau permintaan akses yang Anda ajukan. Jika pemilik memilih aktivasi otomatis, data langsung dapat dilihat; jika manual, buka paket kunci dari pemilik dengan kunci pribadi Anda."
+      keterangan="Pantau permintaan akses yang Anda ajukan. Setelah pemilik menyetujui, buka paket kunci yang dikirimnya dengan kunci pribadi Anda untuk melihat data."
     >
       <section className="flex flex-col gap-4">
         <JudulSeksi
@@ -193,7 +193,7 @@ export default function PermintaanSaya() {
           }
         />
 
-        <KartuDaftar catatan="Untuk aktivasi manual, pemilik mengirim paket kunci terenkripsi lewat WhatsApp atau email. Buat pasangan kunci di tab Kunci saya sebelum pemilik menyetujui, karena paket dienkripsi dengan kunci publik Anda.">
+        <KartuDaftar catatan="Pemilik mengirim paket kunci terenkripsi lewat WhatsApp atau email. Buat pasangan kunci di tab Kunci saya sebelum pemilik menyetujui, karena paket dienkripsi dengan kunci publik Anda.">
           {memuat && (
             <BarisKosong>
               Memuat daftar permintaan...
