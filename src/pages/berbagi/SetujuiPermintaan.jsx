@@ -160,7 +160,6 @@ function FormSetujui({ permintaan, peminta }) {
     setKodeAktivasi("");
 
     try {
-      console.log(cakupanTerpilih, berkasTerpilih, hari, mode);
       const response = await setujuiPermintaan(permintaan.id, {
         data: cakupanTerpilih,
         berkas_ids: berkasTerpilih,
