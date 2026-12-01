@@ -318,6 +318,37 @@ export function simpanKunci(kunci) {
   ubah(() => ({ kunci, kunciDimuat: true }));
 }
 
+// --- Kunci publik di server ---------------------------------------------------
+// Server hanya menyimpan kunci publik. Pemilik data mengambil kunci publik
+// peminta untuk mengenkripsi kunci bersama sebelum dikirim lewat WA/email.
+
+export const unggahKunciPublik = (publik) =>
+  panggil("/berbagi/kunci-publik", {
+    method: "PUT",
+    body: { kunci_publik: publik },
+  });
+
+// null bila pengguna ini belum mendaftarkan kunci publik.
+export async function ambilKunciPublikSaya() {
+  try {
+    return await panggil("/berbagi/kunci-publik");
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+}
+
+// Hanya pemilik data permintaan ini yang boleh mengambilnya. null bila
+// peminta belum punya kunci publik.
+export async function ambilKunciPeminta(id) {
+  try {
+    return await panggil(`/berbagi/${encodeURIComponent(id)}/kunci-peminta`);
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+}
+
 // --- Simulasi pihak lain ----------------------------------------------------
 // Selama server berbagi belum ada, kunci publik pengguna lain dan paket yang
 // "dikirim" pemilik data dibuat di peramban ini dengan kriptografi sungguhan.
