@@ -200,9 +200,9 @@ export default function FileDropzone({
             {terunggah.map((b) => (
               <li
                 key={b.id}
-                className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink"
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-ink"
               >
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-[10rem] flex-1 truncate">
                   {b.nama_asli} ({formatUkuran(b.ukuran_byte)})
                   {b.status === "mengunggah" && (
                     <span className="text-error"> belum selesai</span>
