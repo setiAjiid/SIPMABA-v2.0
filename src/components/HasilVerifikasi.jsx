@@ -22,7 +22,10 @@ export default function HasilVerifikasi({ hasil, ringkas = false }) {
       </p>
       {hasil.penanda_tangan && (
         <p className="text-ink">
-          Penanda tangan: <span className="font-semibold">{hasil.penanda_tangan}</span>
+          {/* Pada hasil tidak valid, nama ini hanya tulisan di sertifikat
+              yang belum tentu milik orang tersebut. */}
+          {hasil.valid ? "Penanda tangan" : "Nama di sertifikat (tidak terverifikasi)"}:{" "}
+          <span className="font-semibold">{hasil.penanda_tangan}</span>
         </p>
       )}
       {!ringkas && hasil.sidik_sertifikat && (
